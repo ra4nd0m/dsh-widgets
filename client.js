@@ -1,0 +1,1002 @@
+window.__ModuleLoader__.load({
+  id: '@local/dsh-widgets',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+    const NS = 'widgets'
+    const SERIES_COLORS = [
+      'var(--dsw-alias-state-business-primary, #5B8DEF)',
+      '#E1A33B',
+      '#42B487',
+      '#B57BE6',
+      '#E07171',
+      '#53A9C9',
+    ]
+
+    const en = {
+      'widget.parseError': "This widget's JSON couldn't be parsed. Showing the source block instead.",
+      'widget.renderError': 'This widget could not be displayed. Showing its source block instead.',
+      'common.chart': 'Chart',
+      'common.table': 'Table',
+      'compare.defaultTitle': 'Compare options',
+      'compare.searchLabel': 'Search options',
+      'compare.searchPlaceholder': 'Search options…',
+      'compare.cards': 'Card view',
+      'compare.table': 'Compare details',
+      'compare.differencesOnly': 'Differences only',
+      'compare.selectedOnly': 'Selected only',
+      'compare.sortPrice': 'Sort by price',
+      'compare.sortAscending': 'Price ↑',
+      'compare.sortDescending': 'Price ↓',
+      'compare.sortUnavailable': 'Price sorting needs numeric priceValue on every option.',
+      'compare.noResults': 'No options match these filters.',
+      'compare.noDifferences': 'All listed attributes are the same.',
+      'compare.optionColumn': 'Option',
+      'compare.select': 'Select',
+      'compare.selected': 'Selected',
+      'compare.recommended': 'Recommended',
+      'compare.selectedOption': 'Selected: {name}',
+      'compare.sendChoice': 'Send choice',
+      'compare.choiceSent': 'Sent: {name}',
+      'compare.choiceMessage': 'I choose {name}.',
+      'compare.chooseLabel': 'Choose {name}',
+      'dashboard.defaultTitle': 'Data dashboard',
+      'dashboard.allData': 'All data',
+      'dashboard.recentHalf': 'Recent half',
+      'dashboard.total': 'Total',
+      'dashboard.average': 'Average',
+      'dashboard.latest': 'Latest value',
+      'dashboard.series': 'Series',
+      'dashboard.range': 'Range',
+      'dashboard.view': 'View',
+      'dashboard.chartAria': 'Bar chart of {name}',
+      'dashboard.valueTitle': '{label}: {value}',
+      'map.defaultTitle': 'Map & itinerary',
+      'map.itinerary': 'Itinerary',
+      'map.otherPlaces': 'Other places',
+      'map.emptyItinerary': 'Add places from the list below.',
+      'map.allIncluded': 'All places are in the itinerary.',
+      'map.removeAria': 'Remove {name}',
+      'map.moveUpAria': 'Move {name} up',
+      'map.moveDownAria': 'Move {name} down',
+      'map.addAria': 'Add {name}',
+      'map.openOsmAria': 'Open {name} in OpenStreetMap',
+      'map.disclaimer': 'Schematic map. Dashed lines show visit order, not roads, walking directions, or travel times.',
+      'map.noteFallback': '',
+    }
+    const ru = {
+      'widget.parseError': 'Не удалось разобрать JSON виджета. Показан исходный блок.',
+      'widget.renderError': 'Не удалось показать виджет. Показан исходный блок.',
+      'common.chart': 'График',
+      'common.table': 'Таблица',
+      'compare.defaultTitle': 'Сравнение вариантов',
+      'compare.searchLabel': 'Поиск вариантов',
+      'compare.searchPlaceholder': 'Поиск вариантов…',
+      'compare.cards': 'Карточки',
+      'compare.table': 'Подробное сравнение',
+      'compare.differencesOnly': 'Только различия',
+      'compare.selectedOnly': 'Только выбранный',
+      'compare.sortPrice': 'Сортировать по цене',
+      'compare.sortAscending': 'Цена ↑',
+      'compare.sortDescending': 'Цена ↓',
+      'compare.sortUnavailable': 'Для сортировки по цене нужен числовой priceValue у всех вариантов.',
+      'compare.noResults': 'Нет вариантов, подходящих под фильтры.',
+      'compare.noDifferences': 'Все указанные характеристики совпадают.',
+      'compare.optionColumn': 'Вариант',
+      'compare.select': 'Выбрать',
+      'compare.selected': 'Выбран',
+      'compare.recommended': 'Рекомендуется',
+      'compare.selectedOption': 'Выбран: {name}',
+      'compare.sendChoice': 'Отправить выбор',
+      'compare.choiceSent': 'Отправлено: {name}',
+      'compare.choiceMessage': 'Я выбираю {name}.',
+      'compare.chooseLabel': 'Выбрать {name}',
+      'dashboard.defaultTitle': 'Панель данных',
+      'dashboard.allData': 'Все данные',
+      'dashboard.recentHalf': 'Последняя половина',
+      'dashboard.total': 'Итого',
+      'dashboard.average': 'Среднее',
+      'dashboard.latest': 'Последнее значение',
+      'dashboard.series': 'Ряд',
+      'dashboard.range': 'Диапазон',
+      'dashboard.view': 'Вид',
+      'dashboard.chartAria': 'Столбчатая диаграмма ряда {name}',
+      'dashboard.valueTitle': '{label}: {value}',
+      'map.defaultTitle': 'Карта и маршрут',
+      'map.itinerary': 'Маршрут',
+      'map.otherPlaces': 'Другие места',
+      'map.emptyItinerary': 'Добавьте места из списка ниже.',
+      'map.allIncluded': 'Все места уже включены в маршрут.',
+      'map.removeAria': 'Убрать {name}',
+      'map.moveUpAria': 'Переместить {name} выше',
+      'map.moveDownAria': 'Переместить {name} ниже',
+      'map.addAria': 'Добавить {name}',
+      'map.openOsmAria': 'Открыть {name} в OpenStreetMap',
+      'map.disclaimer': 'Схематическая карта. Пунктир показывает порядок посещения, а не дороги, пешие маршруты или время в пути.',
+      'map.noteFallback': '',
+    }
+
+    function clipString(value, max) {
+      return typeof value === 'string' ? value.trim().slice(0, max) : ''
+    }
+
+    function finiteNumber(value) {
+      return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+    }
+
+    function parseObject(code) {
+      try {
+        const value = JSON.parse(String(code).trim())
+        return value && typeof value === 'object' && !Array.isArray(value) ? value : null
+      } catch {
+        return null
+      }
+    }
+
+    function parseCompare(code) {
+      return normalizeCompare(parseObject(code))
+    }
+
+    function parseDashboard(code) {
+      return normalizeDashboard(parseObject(code))
+    }
+
+    function parseMap(code) {
+      return normalizeMap(parseObject(code))
+    }
+
+    function normalizeCompare(value) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+      const rawOptions = Array.isArray(value.options) ? value.options.slice(0, 8) : []
+      const options = []
+      const usedIds = new Set()
+      for (let index = 0; index < rawOptions.length; index += 1) {
+        const raw = rawOptions[index]
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+        const name = clipString(raw.name, 120)
+        if (!name) continue
+        let id = clipString(raw.id, 80) || `option-${index + 1}`
+        if (usedIds.has(id)) id = `${id}-${index + 1}`
+        usedIds.add(id)
+        const attributes = {}
+        if (raw.attributes && typeof raw.attributes === 'object' && !Array.isArray(raw.attributes)) {
+          for (const [rawKey, rawValue] of Object.entries(raw.attributes).slice(0, 30)) {
+            const key = clipString(rawKey, 60)
+            if (!key || rawValue === null || rawValue === undefined || typeof rawValue === 'object') continue
+            const text = clipString(String(rawValue), 200)
+            if (text) attributes[key] = text
+          }
+        }
+        const priceValue = finiteNumber(raw.priceValue) ?? finiteNumber(raw.price)
+        const price = typeof raw.price === 'string'
+          ? clipString(raw.price, 60)
+          : priceValue === undefined ? '' : String(priceValue)
+        options.push({
+          id,
+          name,
+          subtitle: clipString(raw.subtitle, 200),
+          price,
+          priceValue,
+          badge: clipString(raw.badge, 40),
+          recommended: raw.recommended === true,
+          attributes,
+        })
+      }
+      if (options.length < 2) return null
+      return {
+        title: clipString(value.title, 160),
+        description: clipString(value.description, 500),
+        options,
+      }
+    }
+
+    function normalizeDashboard(value) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+      const rawLabels = Array.isArray(value.labels) ? value.labels.slice(0, 24) : []
+      const labels = []
+      for (const rawLabel of rawLabels) {
+        if (typeof rawLabel !== 'string' && typeof rawLabel !== 'number') continue
+        const label = clipString(String(rawLabel), 40)
+        if (label) labels.push(label)
+      }
+      if (labels.length < 2 || labels.length !== rawLabels.length) return null
+      const rawSeries = Array.isArray(value.series) ? value.series.slice(0, 4) : []
+      const series = []
+      for (const raw of rawSeries) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+        const values = Array.isArray(raw.values) ? raw.values.slice(0, labels.length) : []
+        if (values.length !== labels.length || !values.every(item => typeof item === 'number' && Number.isFinite(item))) continue
+        series.push({ name: clipString(raw.name, 80) || `Series ${series.length + 1}`, values })
+        if (series.length === 4) break
+      }
+      if (series.length === 0) return null
+      return {
+        title: clipString(value.title, 160),
+        description: clipString(value.description, 500),
+        unit: clipString(value.unit, 30),
+        labels,
+        series,
+      }
+    }
+
+    function normalizeMap(value) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+      const rawPlaces = Array.isArray(value.places) ? value.places.slice(0, 30) : []
+      const places = []
+      const usedIds = new Set()
+      for (let index = 0; index < rawPlaces.length; index += 1) {
+        const raw = rawPlaces[index]
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+        const name = clipString(raw.name, 120)
+        const lat = finiteNumber(raw.lat)
+        const lon = finiteNumber(raw.lon)
+        if (!name || lat === undefined || lon === undefined) continue
+        if (lat < -90 || lat > 90 || lon < -180 || lon > 180) continue
+        let id = clipString(raw.id, 80) || `place-${index + 1}`
+        if (usedIds.has(id)) id = `${id}-${index + 1}`
+        usedIds.add(id)
+        places.push({ id, name, lat, lon, note: clipString(raw.note, 240) })
+      }
+      if (places.length === 0) return null
+      const validIds = new Set(places.map(place => place.id))
+      let itinerary
+      if (Array.isArray(value.itinerary)) {
+        itinerary = []
+        for (const rawId of value.itinerary.slice(0, 30)) {
+          if (typeof rawId !== 'string') continue
+          const id = rawId.trim()
+          if (validIds.has(id) && !itinerary.includes(id)) itinerary.push(id)
+        }
+      } else {
+        itinerary = places.map(place => place.id)
+      }
+      return {
+        title: clipString(value.title, 160),
+        description: clipString(value.description, 500),
+        places,
+        itinerary,
+      }
+    }
+
+    function compareAttributeKeys(options) {
+      const keys = []
+      const seen = new Set()
+      for (const option of options) {
+        for (const key of Object.keys(option.attributes ?? {})) {
+          if (!seen.has(key)) {
+            seen.add(key)
+            keys.push(key)
+          }
+        }
+      }
+      return keys
+    }
+
+    function differingAttributeKeys(options) {
+      return compareAttributeKeys(options).filter(key => {
+        const values = options.map(option => String(option.attributes?.[key] ?? '').trim().toLocaleLowerCase())
+        return values.some(value => value !== values[0])
+      })
+    }
+
+    function compareVisibleOptions(options, state) {
+      const query = String(state.query ?? '').toLocaleLowerCase().trim()
+      let list = options.filter(option => {
+        if (state.selectedOnly && option.id !== state.selectedId) return false
+        if (query) {
+          const haystack = `${option.name} ${option.subtitle} ${option.price} ${option.badge} ${Object.entries(option.attributes).map(([key, value]) => `${key} ${value}`).join(' ')}`.toLocaleLowerCase()
+          if (!haystack.includes(query)) return false
+        }
+        return true
+      })
+      if (state.sortMode === 'asc') list = [...list].sort((left, right) => (left.priceValue ?? Infinity) - (right.priceValue ?? Infinity))
+      else if (state.sortMode === 'desc') list = [...list].sort((left, right) => (right.priceValue ?? Infinity) - (left.priceValue ?? Infinity))
+      return list
+    }
+
+    function dashboardWindow(data, range) {
+      const length = data.labels.length
+      const start = range === 'half' ? length - Math.ceil(length / 2) : 0
+      return {
+        labels: data.labels.slice(start),
+        series: data.series.map(series => ({ name: series.name, values: series.values.slice(start) })),
+      }
+    }
+
+    function summarizeNumbers(values) {
+      const total = values.reduce((sum, value) => sum + value, 0)
+      return {
+        total,
+        average: values.length === 0 ? 0 : total / values.length,
+        latest: values.length === 0 ? 0 : values[values.length - 1],
+      }
+    }
+
+    function formatNumber(value) {
+      try {
+        return new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value)
+      } catch {
+        return String(value)
+      }
+    }
+
+    function formatMetric(value, unit) {
+      const text = formatNumber(value)
+      if (!unit) return text
+      if (unit === '%') return `${text}%`
+      if (/^[$€£¥]/.test(unit)) return `${unit}${text}`
+      return `${text} ${unit}`
+    }
+
+    function moveItem(items, index, delta) {
+      const target = index + delta
+      if (index < 0 || index >= items.length || target < 0 || target >= items.length) return items
+      const next = [...items]
+      const value = next[index]
+      next[index] = next[target]
+      next[target] = value
+      return next
+    }
+
+    function mapProjection(places) {
+      const width = 640
+      const height = 360
+      const pad = 38
+      const lats = places.map(place => place.lat)
+      const lons = places.map(place => place.lon)
+      let minLat = Math.min(...lats)
+      let maxLat = Math.max(...lats)
+      let minLon = Math.min(...lons)
+      let maxLon = Math.max(...lons)
+      if (maxLat - minLat < 1e-6) {
+        minLat -= 0.005
+        maxLat += 0.005
+      }
+      if (maxLon - minLon < 1e-6) {
+        minLon -= 0.005
+        maxLon += 0.005
+      }
+      const cos = Math.max(0.25, Math.cos(((minLat + maxLat) / 2) * Math.PI / 180))
+      const lonSpan = (maxLon - minLon) * cos
+      const latSpan = maxLat - minLat
+      const scale = Math.min((width - pad * 2) / lonSpan, (height - pad * 2) / latSpan)
+      const centerLon = (minLon + maxLon) / 2
+      const centerLat = (minLat + maxLat) / 2
+      return {
+        width,
+        height,
+        points: places.map(place => ({
+          id: place.id,
+          x: width / 2 + (place.lon - centerLon) * cos * scale,
+          y: height / 2 - (place.lat - centerLat) * scale,
+        })),
+      }
+    }
+
+    function fallbackTranslate(key, variables = {}) {
+      const template = en[key] ?? key
+      return String(template).replace(/\{(\w+)\}/g, (_, name) => variables[name] === undefined ? '' : String(variables[name]))
+    }
+
+    const COLORS = {
+      border: 'var(--dsw-alias-border-l1)',
+      borderStrong: 'var(--dsw-alias-border-l2)',
+      primary: 'var(--dsw-alias-label-primary)',
+      secondary: 'var(--dsw-alias-label-secondary)',
+      tertiary: 'var(--dsw-alias-label-tertiary)',
+      layer1: 'var(--dsw-alias-bg-layer-1)',
+      layer2: 'var(--dsw-alias-bg-layer-2)',
+      base: 'var(--dsw-alias-bg-base)',
+      accent: 'var(--dsw-alias-brand-primary)',
+      accentWash: 'color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent)',
+      success: 'var(--dsw-alias-state-success-primary)',
+      warn: 'var(--dsw-alias-state-warn-primary)',
+      error: 'var(--dsw-alias-state-error-primary)',
+    }
+
+    const textInputStyle = {
+      boxSizing: 'border-box',
+      width: '100%',
+      padding: '5px 9px',
+      border: `1px solid ${COLORS.borderStrong}`,
+      borderRadius: 8,
+      background: COLORS.base,
+      color: COLORS.primary,
+      font: 'inherit',
+      fontSize: 12,
+      lineHeight: '18px',
+    }
+
+    function ControlButton({ children, onClick, active = false, primary = false, disabled = false, title, ariaLabel, ariaPressed, small = false, style }) {
+      const [hovered, setHovered] = React.useState(false)
+      const background = primary
+        ? 'var(--dsw-alias-state-business-primary, #5B8DEF)'
+        : active
+          ? COLORS.accentWash
+          : hovered && !disabled ? 'var(--dsw-alias-interactive-bg-hover)' : 'transparent'
+      return h('button', {
+        type: 'button',
+        onClick,
+        disabled,
+        title,
+        'aria-label': ariaLabel,
+        'aria-pressed': ariaPressed,
+        onMouseEnter: () => setHovered(true),
+        onMouseLeave: () => setHovered(false),
+        style: {
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 4,
+          padding: small ? '2px 6px' : '4px 9px',
+          border: primary ? '1px solid transparent' : `1px solid ${active ? COLORS.accent : COLORS.borderStrong}`,
+          borderRadius: 8,
+          background,
+          color: primary ? '#fff' : active ? COLORS.primary : COLORS.secondary,
+          font: 'inherit',
+          fontSize: small ? 11 : 12,
+          lineHeight: '18px',
+          fontWeight: active || primary ? 550 : 400,
+          opacity: disabled ? 0.42 : 1,
+          cursor: disabled ? 'not-allowed' : 'pointer',
+          whiteSpace: 'nowrap',
+          ...style,
+        },
+      }, children)
+    }
+
+    function WidgetMark({ kind }) {
+      if (kind === 'compare') {
+        return h('svg', { viewBox: '0 0 18 18', width: 18, height: 18, fill: 'none', 'aria-hidden': true, style: { flex: 'none' } }, [
+          h('rect', { key: 'a', x: 2.5, y: 3, width: 5.5, height: 12, rx: 1.7, stroke: 'currentColor', strokeWidth: 1.3 }),
+          h('rect', { key: 'b', x: 10, y: 3, width: 5.5, height: 12, rx: 1.7, stroke: 'currentColor', strokeWidth: 1.3 }),
+          h('path', { key: 'c', d: 'M11.9 6.8H13.6M11.9 9H13.6M4.4 6.8H6.1M4.4 9H6.1', stroke: 'currentColor', strokeWidth: 1.1, strokeLinecap: 'round' }),
+        ])
+      }
+      if (kind === 'dashboard') {
+        return h('svg', { viewBox: '0 0 18 18', width: 18, height: 18, fill: 'none', 'aria-hidden': true, style: { flex: 'none' } }, [
+          h('path', { key: 'axis', d: 'M3 14.5H15.5', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round' }),
+          h('rect', { key: 'a', x: 4.2, y: 8.2, width: 2.4, height: 5, rx: 0.8, fill: 'currentColor' }),
+          h('rect', { key: 'b', x: 8, y: 5, width: 2.4, height: 8.2, rx: 0.8, fill: 'currentColor' }),
+          h('rect', { key: 'c', x: 11.8, y: 2.8, width: 2.4, height: 10.4, rx: 0.8, fill: 'currentColor' }),
+        ])
+      }
+      return h('svg', { viewBox: '0 0 18 18', width: 18, height: 18, fill: 'none', 'aria-hidden': true, style: { flex: 'none' } }, [
+        h('path', { key: 'pin', d: 'M9 16C9 16 14 10.7 14 6.7A5 5 0 0 0 4 6.7C4 10.7 9 16 9 16Z', stroke: 'currentColor', strokeWidth: 1.3, strokeLinejoin: 'round' }),
+        h('circle', { key: 'dot', cx: 9, cy: 6.7, r: 1.55, fill: 'currentColor' }),
+      ])
+    }
+
+    function WidgetShell({ kind, title, description, t, children }) {
+      const heading = title || t(kind === 'dashboard' ? 'dashboard.defaultTitle' : kind === 'map' ? 'map.defaultTitle' : 'compare.defaultTitle')
+      return h('div', {
+        style: {
+          margin: '8px 0',
+          border: `1px solid ${COLORS.border}`,
+          borderRadius: 12,
+          background: COLORS.layer1,
+          color: COLORS.primary,
+          overflow: 'hidden',
+          boxSizing: 'border-box',
+          minWidth: 0,
+          maxWidth: '100%',
+          fontFamily: 'inherit',
+          fontSize: 12,
+          lineHeight: '18px',
+        },
+      }, [
+        h('div', { key: 'head', style: { display: 'flex', alignItems: 'flex-start', gap: 8, padding: '11px 14px', borderBottom: `1px solid ${COLORS.border}` } }, [
+          h('span', { key: 'mark', style: { display: 'inline-flex', color: 'var(--dsw-alias-state-business-primary, currentColor)', paddingTop: 1 } }, h(WidgetMark, { kind })),
+          h('div', { key: 'text', style: { minWidth: 0, flex: '1 1 auto' } }, [
+            h('div', { key: 'title', style: { fontSize: 14, lineHeight: '20px', fontWeight: 600, color: COLORS.primary, overflowWrap: 'anywhere' } }, heading),
+            description ? h('div', { key: 'desc', style: { marginTop: 2, color: COLORS.secondary, fontSize: 12, lineHeight: '17px', overflowWrap: 'anywhere' } }, description) : null,
+          ]),
+        ]),
+        h('div', { key: 'body', style: { padding: '12px 14px' } }, children),
+      ])
+    }
+
+    function CheckLabel({ checked, onChange, disabled, children }) {
+      return h('label', {
+        style: {
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          color: disabled ? COLORS.tertiary : COLORS.secondary,
+          opacity: disabled ? 0.65 : 1,
+          cursor: disabled ? 'not-allowed' : 'pointer',
+          fontSize: 12,
+          lineHeight: '18px',
+          whiteSpace: 'nowrap',
+        },
+      }, h('input', {
+        type: 'checkbox',
+        checked: Boolean(checked),
+        onChange: event => onChange(event.target.checked),
+        disabled,
+        style: { margin: 0, accentColor: COLORS.accent },
+      }), children)
+    }
+
+    function CompareWidget({ data, t, inputActions }) {
+      const [view, setView] = React.useState('cards')
+      const [query, setQuery] = React.useState('')
+      const [differencesOnly, setDifferencesOnly] = React.useState(false)
+      const [selectedOnly, setSelectedOnly] = React.useState(false)
+      const [sortMode, setSortMode] = React.useState('none')
+      const [selectedId, setSelectedId] = React.useState(null)
+      const [hoveredId, setHoveredId] = React.useState(null)
+      const [sentName, setSentName] = React.useState(null)
+      const optionById = new Map(data.options.map(option => [option.id, option]))
+      const selectedOption = selectedId === null ? null : optionById.get(selectedId) ?? null
+      const allKeys = compareAttributeKeys(data.options)
+      const differenceKeys = differingAttributeKeys(data.options)
+      const displayedKeys = differencesOnly ? differenceKeys : allKeys
+      const sortAvailable = data.options.every(option => option.priceValue !== undefined)
+      const visibleOptions = compareVisibleOptions(data.options, {
+        query,
+        selectedOnly: selectedOnly && selectedId !== null,
+        selectedId,
+        sortMode: sortAvailable ? sortMode : 'none',
+      })
+
+      const selectOption = id => {
+        setSelectedId(id)
+        setSentName(null)
+      }
+
+      const cycleSort = () => {
+        if (!sortAvailable) return
+        setSortMode(mode => mode === 'none' ? 'asc' : mode === 'asc' ? 'desc' : 'none')
+      }
+
+      const sendChoice = () => {
+        if (!selectedOption || !inputActions || typeof inputActions.setDraft !== 'function') return
+        const message = t('compare.choiceMessage', { name: selectedOption.name })
+        inputActions.setDraft(message)
+        Promise.resolve().then(() => {
+          if (typeof inputActions.submit === 'function') inputActions.submit()
+        })
+        setSentName(selectedOption.name)
+      }
+
+      const controls = h('div', { key: 'controls', style: { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' } }, [
+        h(ControlButton, { key: 'cards', active: view === 'cards', onClick: () => setView('cards'), ariaPressed: view === 'cards' }, t('compare.cards')),
+        h(ControlButton, { key: 'table', active: view === 'table', onClick: () => setView('table'), ariaPressed: view === 'table' }, t('compare.table')),
+        h(CheckLabel, { key: 'diff', checked: differencesOnly, onChange: setDifferencesOnly }, t('compare.differencesOnly')),
+        h(CheckLabel, { key: 'only', checked: selectedOnly, onChange: setSelectedOnly, disabled: selectedOption === null }, t('compare.selectedOnly')),
+        h(ControlButton, {
+          key: 'sort',
+          active: sortMode !== 'none',
+          disabled: !sortAvailable,
+          onClick: cycleSort,
+          title: sortAvailable ? t('compare.sortPrice') : t('compare.sortUnavailable'),
+        }, sortMode === 'asc' ? t('compare.sortAscending') : sortMode === 'desc' ? t('compare.sortDescending') : t('compare.sortPrice')),
+      ])
+
+      const emptyNotice = h('div', { key: 'empty', style: { padding: '16px 8px', textAlign: 'center', color: COLORS.tertiary } }, t('compare.noResults'))
+
+      const cards = h('div', { key: 'cards-grid', style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 } },
+        visibleOptions.map(option => {
+          const selected = option.id === selectedId
+          const hovered = option.id === hoveredId
+          return h('button', {
+            key: option.id,
+            type: 'button',
+            'aria-pressed': selected,
+            'aria-label': t('compare.chooseLabel', { name: option.name }),
+            onClick: () => selectOption(option.id),
+            onMouseEnter: () => setHoveredId(option.id),
+            onMouseLeave: () => setHoveredId(null),
+            style: {
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 5,
+              padding: 10,
+              minWidth: 0,
+              border: `1px solid ${selected ? COLORS.accent : hovered ? COLORS.borderStrong : COLORS.border}`,
+              borderRadius: 10,
+              background: selected ? COLORS.accentWash : hovered ? 'var(--dsw-alias-interactive-bg-hover)' : COLORS.layer2,
+              color: COLORS.primary,
+              font: 'inherit',
+              fontSize: 12,
+              lineHeight: '18px',
+              textAlign: 'left',
+              cursor: 'pointer',
+            },
+          }, [
+            h('div', { key: 'top', style: { display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' } }, [
+              h('div', { key: 'namewrap', style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 } }, [
+                h('span', {
+                  key: 'dot',
+                  'aria-hidden': true,
+                  style: { width: 14, height: 14, borderRadius: '50%', border: `1.5px solid ${selected ? COLORS.accent : COLORS.borderStrong}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', boxSizing: 'border-box' },
+                }, selected ? h('span', { style: { width: 7, height: 7, borderRadius: '50%', background: COLORS.accent } }) : null),
+                h('span', { key: 'name', style: { fontWeight: 600, overflowWrap: 'anywhere' } }, option.name),
+              ]),
+              h('span', { key: 'price', style: { color: COLORS.primary, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontWeight: 550 } }, option.price),
+            ]),
+            option.subtitle ? h('div', { key: 'subtitle', style: { color: COLORS.secondary, overflowWrap: 'anywhere' } }, option.subtitle) : null,
+            (option.badge || option.recommended) ? h('div', { key: 'badges', style: { display: 'flex', flexWrap: 'wrap', gap: 5 } }, [
+              option.recommended && option.badge.trim().toLocaleLowerCase() !== 'recommended' ? h('span', { key: 'rec', style: { padding: '1px 7px', borderRadius: 999, background: 'color-mix(in srgb, var(--dsw-alias-state-success-primary) 15%, transparent)', color: 'var(--dsw-alias-state-success-primary)', fontSize: 11, whiteSpace: 'nowrap' } }, t('compare.recommended')) : null,
+              option.badge ? h('span', { key: 'badge', style: { padding: '1px 7px', borderRadius: 999, background: 'var(--dsw-alias-interactive-bg-hover)', color: COLORS.secondary, fontSize: 11, whiteSpace: 'nowrap' } }, option.badge) : null,
+            ]) : null,
+            displayedKeys.length > 0 ? h('div', { key: 'attrs', style: { display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', columnGap: 8, rowGap: 1, marginTop: 2 } },
+              displayedKeys.flatMap(key => [
+                h('span', { key: `k-${key}`, style: { color: COLORS.tertiary } }, key),
+                h('span', { key: `v-${key}`, style: { color: COLORS.secondary, overflowWrap: 'anywhere', textAlign: 'right' } }, option.attributes[key] ?? '—'),
+              ])) : null,
+          ])
+        }),
+      )
+
+      const table = h('div', { key: 'table-wrap', style: { overflowX: 'auto' } }, h('table', {
+        style: { width: '100%', borderCollapse: 'collapse', fontSize: 12, lineHeight: '18px' },
+      }, [
+        h('thead', { key: 'head' }, h('tr', null, [
+          h('th', { key: 'option', scope: 'col', style: { padding: '6px 8px', textAlign: 'left', color: COLORS.tertiary, fontWeight: 500, borderBottom: `1px solid ${COLORS.border}` } }, t('compare.optionColumn')),
+          ...displayedKeys.map(key => h('th', { key, scope: 'col', style: { padding: '6px 8px', textAlign: 'left', color: COLORS.tertiary, fontWeight: 500, borderBottom: `1px solid ${COLORS.border}`, whiteSpace: 'nowrap' } }, key)),
+        ])),
+        h('tbody', { key: 'body' }, visibleOptions.map(option => {
+          const selected = option.id === selectedId
+          return h('tr', { key: option.id, style: { background: selected ? COLORS.accentWash : undefined } }, [
+            h('td', { key: 'option', style: { padding: '6px 8px', borderBottom: `1px solid ${COLORS.border}`, verticalAlign: 'top' } }, [
+              h('div', { key: 'name', style: { fontWeight: 600, whiteSpace: 'nowrap' } }, option.name),
+              option.subtitle ? h('div', { key: 'sub', style: { color: COLORS.secondary, whiteSpace: 'nowrap' } }, option.subtitle) : null,
+              h('div', { key: 'actions', style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 3 } }, [
+                h(ControlButton, { key: 'select', small: true, active: selected, onClick: () => selectOption(option.id), ariaLabel: t('compare.chooseLabel', { name: option.name }) }, selected ? t('compare.selected') : t('compare.select')),
+                option.price ? h('span', { key: 'price', style: { color: COLORS.secondary, fontVariantNumeric: 'tabular-nums' } }, option.price) : null,
+              ]),
+            ]),
+            ...displayedKeys.map(key => h('td', { key, style: { padding: '6px 8px', borderBottom: `1px solid ${COLORS.border}`, verticalAlign: 'top', color: COLORS.secondary, whiteSpace: 'nowrap' } }, option.attributes[key] ?? '—')),
+          ])
+        })),
+      ]))
+
+      const selectionBar = selectedOption ? h('div', {
+        key: 'selection',
+        style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 10, paddingTop: 10, borderTop: `1px solid ${COLORS.border}` },
+      }, [
+        h('div', { key: 'label', style: { display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 } }, [
+          h('span', { key: 'selected', style: { color: COLORS.primary, fontWeight: 550, overflowWrap: 'anywhere' } }, t('compare.selectedOption', { name: selectedOption.name })),
+          sentName !== null ? h('span', { key: 'sent', style: { color: COLORS.secondary }, role: 'status', 'aria-live': 'polite' }, t('compare.choiceSent', { name: sentName })) : null,
+        ]),
+        h(ControlButton, { key: 'send', primary: true, onClick: sendChoice, disabled: !inputActions }, t('compare.sendChoice')),
+      ]) : null
+
+      return h(WidgetShell, {
+        kind: 'compare',
+        title: data.title || t('compare.defaultTitle'),
+        description: data.description,
+        t,
+      }, [
+        h('div', { key: 'search', style: { marginBottom: 9 } }, h('input', {
+          type: 'search',
+          value: query,
+          onChange: event => setQuery(event.target.value),
+          placeholder: t('compare.searchPlaceholder'),
+          'aria-label': t('compare.searchLabel'),
+          style: textInputStyle,
+        })),
+        h('div', { key: 'controls-wrap', style: { marginBottom: 10 } }, controls),
+        differencesOnly && displayedKeys.length === 0
+          ? h('div', { key: 'all-same', style: { color: COLORS.tertiary, padding: '4px 0 8px' } }, t('compare.noDifferences'))
+          : null,
+        visibleOptions.length === 0 ? emptyNotice : view === 'cards' ? cards : table,
+        selectionBar,
+      ])
+    }
+
+    function DashboardWidget({ data, t }) {
+      const [range, setRange] = React.useState('all')
+      const [seriesIndex, setSeriesIndex] = React.useState(0)
+      const [view, setView] = React.useState('chart')
+      const windowed = dashboardWindow(data, range)
+      const safeSeriesIndex = Math.min(seriesIndex, windowed.series.length - 1)
+      const selectedSeries = windowed.series[safeSeriesIndex]
+      const summary = summarizeNumbers(selectedSeries.values)
+      const values = selectedSeries.values
+      const minValue = Math.min(0, ...values)
+      const maxValue = Math.max(0, ...values)
+      const span = maxValue - minValue || 1
+      const zeroPercent = ((0 - minValue) / span) * 100
+      const stats = [
+        [t('dashboard.total'), summary.total],
+        [t('dashboard.average'), summary.average],
+        [t('dashboard.latest'), summary.latest],
+      ]
+
+      const chart = h('div', { key: 'chart', role: 'img', 'aria-label': t('dashboard.chartAria', { name: selectedSeries.name }) }, [
+        h('div', { key: 'plot', style: { position: 'relative', height: 160, display: 'flex', gap: 4 } }, [
+          h('div', { key: 'zeroline', 'aria-hidden': true, style: { position: 'absolute', left: 0, right: 0, bottom: `${zeroPercent}%`, borderTop: `1px solid ${COLORS.border}`, zIndex: 0 } }),
+          ...values.map((value, index) => {
+            const height = Math.abs(value) / span * 100
+            const bottom = value >= 0 ? zeroPercent : zeroPercent - height
+            return h('div', { key: index, style: { position: 'relative', flex: '1 1 0', minWidth: 4, zIndex: 1 } }, h('div', {
+              title: t('dashboard.valueTitle', { label: windowed.labels[index], value: formatMetric(value, data.unit) }),
+              style: {
+                position: 'absolute',
+                left: '14%',
+                right: '14%',
+                bottom: `${bottom}%`,
+                height: `${height}%`,
+                minHeight: value === 0 ? 0 : 1,
+                borderRadius: '3px 3px 0 0',
+                background: SERIES_COLORS[safeSeriesIndex % SERIES_COLORS.length],
+              },
+            }))
+          }),
+        ]),
+        h('div', { key: 'labels', 'aria-hidden': true, style: { display: 'flex', gap: 4, marginTop: 4 } },
+          windowed.labels.map((label, index) => {
+            const every = Math.max(1, Math.ceil(windowed.labels.length / 8))
+            const show = windowed.labels.length <= 8 || index === 0 || index === windowed.labels.length - 1 || index % every === 0
+            return h('div', { key: index, style: { flex: '1 1 0', minWidth: 4, textAlign: 'center', color: COLORS.tertiary, fontSize: 10, lineHeight: '14px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, show ? label : '')
+          }),
+        ),
+      ])
+
+      const table = h('div', { key: 'table', style: { overflowX: 'auto' } }, h('table', {
+        style: { width: '100%', borderCollapse: 'collapse', fontSize: 12, lineHeight: '18px' },
+      }, [
+        h('thead', { key: 'head' }, h('tr', null, [
+          h('th', { key: 'label', scope: 'col', style: { padding: '5px 7px', textAlign: 'left', color: COLORS.tertiary, fontWeight: 500, borderBottom: `1px solid ${COLORS.border}` } }, ''),
+          ...windowed.series.map((series, index) => h('th', { key: series.name + index, scope: 'col', style: { padding: '5px 7px', textAlign: 'right', color: index === safeSeriesIndex ? COLORS.primary : COLORS.tertiary, fontWeight: 500, borderBottom: `1px solid ${COLORS.border}`, whiteSpace: 'nowrap' } }, series.name)),
+        ])),
+        h('tbody', { key: 'body' }, windowed.labels.map((label, rowIndex) => h('tr', { key: label + rowIndex }, [
+          h('td', { key: 'label', style: { padding: '4px 7px', color: COLORS.secondary, borderBottom: `1px solid ${COLORS.border}`, whiteSpace: 'nowrap' } }, label),
+          ...windowed.series.map((series, index) => h('td', { key: series.name + index, style: { padding: '4px 7px', textAlign: 'right', color: index === safeSeriesIndex ? COLORS.primary : COLORS.secondary, borderBottom: `1px solid ${COLORS.border}`, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, formatMetric(series.values[rowIndex], data.unit))),
+        ]))),
+      ]))
+
+      return h(WidgetShell, {
+        kind: 'dashboard',
+        title: data.title || t('dashboard.defaultTitle'),
+        description: data.description,
+        t,
+      }, [
+        h('div', { key: 'stats', style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8, marginBottom: 10 } },
+          stats.map(([label, value]) => h('div', { key: label, style: { padding: '8px 10px', borderRadius: 10, background: COLORS.layer2, border: `1px solid ${COLORS.border}` } }, [
+            h('div', { key: 'label', style: { color: COLORS.tertiary, fontSize: 11 } }, label),
+            h('div', { key: 'value', style: { color: COLORS.primary, fontSize: 17, lineHeight: '23px', fontWeight: 600, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' } }, formatMetric(value, data.unit)),
+          ])),
+        ),
+        h('div', { key: 'controls', style: { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 10 } }, [
+          h('div', { key: 'range', style: { display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center' }, role: 'group', 'aria-label': t('dashboard.range') }, [
+            h(ControlButton, { key: 'all', active: range === 'all', onClick: () => setRange('all'), ariaPressed: range === 'all' }, t('dashboard.allData')),
+            h(ControlButton, { key: 'half', active: range === 'half', onClick: () => setRange('half'), ariaPressed: range === 'half' }, t('dashboard.recentHalf')),
+          ]),
+          h('div', { key: 'view', style: { display: 'flex', gap: 5, alignItems: 'center' }, role: 'group', 'aria-label': t('dashboard.view') }, [
+            h(ControlButton, { key: 'chart', active: view === 'chart', onClick: () => setView('chart'), ariaPressed: view === 'chart' }, t('common.chart')),
+            h(ControlButton, { key: 'table', active: view === 'table', onClick: () => setView('table'), ariaPressed: view === 'table' }, t('common.table')),
+          ]),
+        ]),
+        windowed.series.length > 1 ? h('div', { key: 'series', style: { display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center', marginBottom: 10 }, role: 'group', 'aria-label': t('dashboard.series') },
+          windowed.series.map((series, index) => h('span', { key: series.name + index, style: { display: 'inline-flex', alignItems: 'center', gap: 5 } }, [
+            h(ControlButton, { key: 'btn', active: index === safeSeriesIndex, onClick: () => setSeriesIndex(index), ariaPressed: index === safeSeriesIndex }, [
+              h('span', { key: 'swatch', 'aria-hidden': true, style: { width: 8, height: 8, borderRadius: 2, background: SERIES_COLORS[index % SERIES_COLORS.length], display: 'inline-block' } }),
+              series.name,
+            ]),
+          ]))) : null,
+        view === 'chart' ? chart : table,
+      ])
+    }
+
+    function MapItineraryWidget({ data, t }) {
+      const [itinerary, setItinerary] = React.useState(() => data.itinerary.slice())
+      const placeById = new Map(data.places.map(place => [place.id, place]))
+      const ordered = itinerary.map(id => placeById.get(id)).filter(Boolean)
+      const otherPlaces = data.places.filter(place => !itinerary.includes(place.id))
+      const projection = mapProjection(data.places)
+      const pointById = new Map(projection.points.map(point => [point.id, point]))
+      const itineraryPoints = ordered.map(place => pointById.get(place.id)).filter(Boolean)
+
+      const addPlace = id => setItinerary(current => current.includes(id) ? current : [...current, id])
+      const removePlace = id => setItinerary(current => current.filter(item => item !== id))
+      const movePlace = (index, delta) => setItinerary(current => moveItem(current, index, delta))
+
+      const gridLines = []
+      for (const fraction of [0.2, 0.4, 0.6, 0.8]) {
+        gridLines.push(h('line', { key: `v-${fraction}`, x1: projection.width * fraction, y1: 0, x2: projection.width * fraction, y2: projection.height, stroke: COLORS.border, strokeWidth: 1, opacity: 0.55 }))
+        gridLines.push(h('line', { key: `h-${fraction}`, x1: 0, y1: projection.height * fraction, x2: projection.width, y2: projection.height * fraction, stroke: COLORS.border, strokeWidth: 1, opacity: 0.55 }))
+      }
+
+      const mapSvg = h('svg', {
+        viewBox: `0 0 ${projection.width} ${projection.height}`,
+        role: 'img',
+        'aria-label': data.title || t('map.defaultTitle'),
+        style: { display: 'block', width: '100%', height: 'auto', borderRadius: 10, background: COLORS.layer2, border: `1px solid ${COLORS.border}` },
+      }, [
+        h('rect', { key: 'bg', x: 0, y: 0, width: projection.width, height: projection.height, fill: COLORS.layer2 }),
+        h('g', { key: 'grid' }, gridLines),
+        ...data.places.filter(place => !itinerary.includes(place.id)).map(place => {
+          const point = pointById.get(place.id)
+          if (!point) return null
+          return h('g', { key: `other-${place.id}` }, [
+            h('circle', { cx: point.x, cy: point.y, r: 4.5, fill: COLORS.tertiary, opacity: 0.55 }, h('title', null, place.name)),
+            h('circle', { cx: point.x, cy: point.y, r: 9, fill: 'transparent', style: { cursor: 'pointer' }, onClick: () => addPlace(place.id) }, h('title', null, t('map.addAria', { name: place.name }))),
+          ])
+        }),
+        itineraryPoints.length > 1 ? h('polyline', {
+          key: 'route',
+          points: itineraryPoints.map(point => `${point.x},${point.y}`).join(' '),
+          fill: 'none',
+          stroke: 'var(--dsw-alias-state-business-primary, #5B8DEF)',
+          strokeWidth: 2.2,
+          strokeDasharray: '7 6',
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          opacity: 0.9,
+        }) : null,
+        ...ordered.map((place, index) => {
+          const point = pointById.get(place.id)
+          if (!point) return null
+          return h('g', { key: `stop-${place.id}` }, [
+            h('circle', { cx: point.x, cy: point.y, r: 12, fill: 'var(--dsw-alias-state-business-primary, #5B8DEF)', stroke: COLORS.layer2, strokeWidth: 2 }),
+            h('text', { x: point.x, y: point.y + 4, textAnchor: 'middle', fontSize: 11, fontWeight: 650, fill: '#FFFFFF', style: { pointerEvents: 'none' } }, String(index + 1)),
+            h('text', {
+              x: point.x,
+              y: point.y - 18,
+              textAnchor: 'middle',
+              fontSize: 10,
+              fill: COLORS.secondary,
+              stroke: COLORS.layer2,
+              strokeWidth: 3,
+              style: { paintOrder: 'stroke', pointerEvents: 'none' },
+            }, place.name.length > 22 ? `${place.name.slice(0, 21)}…` : place.name),
+            h('title', null, place.name),
+          ])
+        }),
+      ])
+
+      const itineraryRows = ordered.map((place, index) => h('div', {
+        key: place.id,
+        style: { display: 'flex', alignItems: 'center', gap: 6, padding: '5px 6px', border: `1px solid ${COLORS.border}`, borderRadius: 8, background: COLORS.layer2 },
+      }, [
+        h('span', { key: 'num', 'aria-hidden': true, style: { width: 20, height: 20, flex: 'none', borderRadius: '50%', background: 'var(--dsw-alias-state-business-primary, #5B8DEF)', color: '#fff', fontSize: 11, fontWeight: 650, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' } }, String(index + 1)),
+        h('div', { key: 'text', style: { flex: '1 1 auto', minWidth: 0 } }, [
+          h('div', { key: 'name', style: { display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 } }, [
+            h('span', { key: 'label', style: { color: COLORS.primary, fontWeight: 550, overflowWrap: 'anywhere' } }, place.name),
+            h('a', {
+              key: 'osm',
+              href: `https://www.openstreetmap.org/?mlat=${place.lat}&mlon=${place.lon}#map=14/${place.lat}/${place.lon}`,
+              target: '_blank',
+              rel: 'noreferrer noopener',
+              title: t('map.openOsmAria', { name: place.name }),
+              'aria-label': t('map.openOsmAria', { name: place.name }),
+              style: { color: COLORS.tertiary, textDecoration: 'none', fontSize: 12, flex: 'none' },
+            }, '↗'),
+          ]),
+          place.note ? h('div', { key: 'note', style: { color: COLORS.tertiary, fontSize: 11, lineHeight: '16px', overflowWrap: 'anywhere' } }, place.note) : null,
+        ]),
+        h(ControlButton, { key: 'up', small: true, disabled: index === 0, onClick: () => movePlace(index, -1), ariaLabel: t('map.moveUpAria', { name: place.name }), title: t('map.moveUpAria', { name: place.name }) }, '↑'),
+        h(ControlButton, { key: 'down', small: true, disabled: index === ordered.length - 1, onClick: () => movePlace(index, 1), ariaLabel: t('map.moveDownAria', { name: place.name }), title: t('map.moveDownAria', { name: place.name }) }, '↓'),
+        h(ControlButton, { key: 'remove', small: true, onClick: () => removePlace(place.id), ariaLabel: t('map.removeAria', { name: place.name }), title: t('map.removeAria', { name: place.name }) }, '×'),
+      ]))
+
+      const otherRows = otherPlaces.map(place => h('div', {
+        key: place.id,
+        style: { display: 'flex', alignItems: 'center', gap: 6, padding: '4px 6px', border: `1px solid ${COLORS.border}`, borderRadius: 8 },
+      }, [
+        h('div', { key: 'text', style: { flex: '1 1 auto', minWidth: 0 } }, [
+          h('div', { key: 'name', style: { color: COLORS.secondary, overflowWrap: 'anywhere' } }, place.name),
+          place.note ? h('div', { key: 'note', style: { color: COLORS.tertiary, fontSize: 11, lineHeight: '16px', overflowWrap: 'anywhere' } }, place.note) : null,
+        ]),
+        h(ControlButton, { key: 'add', small: true, onClick: () => addPlace(place.id), ariaLabel: t('map.addAria', { name: place.name }), title: t('map.addAria', { name: place.name }) }, '+'),
+      ]))
+
+      return h(WidgetShell, {
+        kind: 'map',
+        title: data.title || t('map.defaultTitle'),
+        description: data.description,
+        t,
+      }, h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start' } }, [
+        h('div', { key: 'map', style: { flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 } }, [
+          mapSvg,
+          h('p', { key: 'disclaimer', style: { margin: 0, color: COLORS.tertiary, fontSize: 11, lineHeight: '16px' } }, t('map.disclaimer')),
+        ]),
+        h('div', { key: 'side', style: { flex: '1 1 200px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 } }, [
+          h('div', { key: 'itinerary' }, [
+            h('h4', { key: 'h', style: { margin: '0 0 5px', fontSize: 12, lineHeight: '18px', fontWeight: 600, color: COLORS.secondary } }, t('map.itinerary')),
+            ordered.length === 0
+              ? h('p', { key: 'empty', style: { margin: '4px 0 8px', color: COLORS.tertiary, fontSize: 12 } }, t('map.emptyItinerary'))
+              : h('div', { key: 'rows', style: { display: 'flex', flexDirection: 'column', gap: 5 } }, itineraryRows),
+          ]),
+          h('div', { key: 'other' }, [
+            h('h4', { key: 'h', style: { margin: '2px 0 5px', fontSize: 12, lineHeight: '18px', fontWeight: 600, color: COLORS.secondary } }, t('map.otherPlaces')),
+            otherPlaces.length === 0
+              ? h('p', { key: 'all', style: { margin: '4px 0 0', color: COLORS.tertiary, fontSize: 12 } }, t('map.allIncluded'))
+              : h('div', { key: 'rows', style: { display: 'flex', flexDirection: 'column', gap: 5 } }, otherRows),
+          ]),
+        ]),
+      ]))
+    }
+
+    class WidgetErrorBoundary extends React.Component {
+      constructor(props) {
+        super(props)
+        this.state = { failed: false }
+      }
+      static getDerivedStateFromError() {
+        return { failed: true }
+      }
+      componentDidCatch(error) {
+        try {
+          console.warn('dsh-widgets: widget render failed', error)
+        } catch {
+          // Diagnostics must not break the fallback.
+        }
+      }
+      render() {
+        return this.state.failed ? this.props.fallback : this.props.children
+      }
+    }
+
+    function makeWidgetLayer(parse, Widget, kind) {
+      return function WidgetFenceLayer(props) {
+        const t = typeof props.t === 'function' ? props.t : fallbackTranslate
+        if (props.streaming) return props.children
+        let data = null
+        try {
+          data = parse(props.code)
+        } catch {
+          data = null
+        }
+        if (data === null) {
+          return h(React.Fragment, null, props.children, h('div', { key: 'parse-error', style: { margin: '4px 0 8px', color: COLORS.tertiary, fontSize: 11, lineHeight: '16px' } }, t('widget.parseError')))
+        }
+        const fallback = h(React.Fragment, null, props.children, h('div', { key: 'render-error', style: { margin: '4px 0 8px', color: COLORS.tertiary, fontSize: 11, lineHeight: '16px' } }, t('widget.renderError')))
+        const componentProps = { data, t, inputActions: props.inputActions }
+        return h(WidgetErrorBoundary, { fallback }, h(Widget, componentProps))
+      }
+    }
+
+    const CompareLayer = makeWidgetLayer(parseCompare, CompareWidget, 'compare')
+    const DashboardLayer = makeWidgetLayer(parseDashboard, DashboardWidget, 'dashboard')
+    const MapLayer = makeWidgetLayer(parseMap, MapItineraryWidget, 'map')
+
+    return {
+      inject: ['slots', 'locale'],
+      apply(ctx) {
+        ctx.effect(() => ctx.locale.register(NS, { en, ru }), 'widgets: dictionaries')
+        ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
+          name: 'conversation.chat.markdown.fence',
+          key: 'dsh-compare',
+          id: '@local/dsh-widgets/fence/compare',
+          order: 100,
+          locale: NS,
+        }, CompareLayer))
+        ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
+          name: 'conversation.chat.markdown.fence',
+          key: 'dsh-dashboard',
+          id: '@local/dsh-widgets/fence/dashboard',
+          order: 100,
+          locale: NS,
+        }, DashboardLayer))
+        ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
+          name: 'conversation.chat.markdown.fence',
+          key: 'dsh-map',
+          id: '@local/dsh-widgets/fence/map',
+          order: 100,
+          locale: NS,
+        }, MapLayer))
+      },
+      __test: {
+        normalizeCompare,
+        normalizeDashboard,
+        normalizeMap,
+        parseCompare,
+        parseDashboard,
+        parseMap,
+        compareAttributeKeys,
+        differingAttributeKeys,
+        compareVisibleOptions,
+        dashboardWindow,
+        summarizeNumbers,
+        formatMetric,
+        moveItem,
+        mapProjection,
+      },
+    }
+  },
+})

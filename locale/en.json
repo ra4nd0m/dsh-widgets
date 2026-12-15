@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Interactive answer widgets",
+    "description": "Renders fenced JSON blocks in assistant answers as interactive cards: Compare & choose, Data dashboard, and Map & itinerary. Open-ended option comparison, linked data exploration, and an editable visit order."
+  }
+}
