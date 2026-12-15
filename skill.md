@@ -1,14 +1,15 @@
-# Interactive answer widgets
+# Answer widgets
 
-Use this skill when a comparison, a data visualization, or a map/itinerary would answer the user better than prose. DSH renders three interactive cards from fenced JSON blocks in your final answer.
+Use this skill when a comparison, a data visualization, a map/itinerary, a process diagram, or a highlighted key idea would answer the user better than prose. DSH renders five answer widgets from fenced JSON blocks in your final answer.
 
 ## How to include a widget
 
-- Put **one fenced code block per widget** in the final answer. The language token is `dsh-compare`, `dsh-dashboard`, or `dsh-map`.
+- Put **one fenced code block per widget** in the final answer. The language token is `dsh-compare`, `dsh-dashboard`, `dsh-map`, `dsh-flow`, or `dsh-callout`.
+- Do not label the fence `json`; a `json` fence stays a raw code block. The example blocks below use the real widget language tokens.
 - The block body must be **valid JSON only** — no comments, no trailing commas, no Markdown inside it.
-- DSH replaces the block with an interactive card after the turn settles. Keep the surrounding prose short. No tool call is needed.
+- DSH replaces the block with a card after the turn settles. Keep the surrounding prose short. No tool call is needed.
 - If a widget would not help, or you lack the data it needs, answer normally. Do not emit a malformed block just to use a widget.
-- These cards are client-side and read-only apart from local selection/range/reorder controls. Use real data from the conversation or tools. State assumptions in `description`.
+- These cards are client-side. Compare, dashboard, and map have local selection/range/reorder controls; flow diagrams and callouts are static. Use real data from the conversation or tools. State assumptions in `description`.
 
 ## Compare options — `dsh-compare`
 
@@ -39,7 +40,7 @@ Use this skill when a comparison, a data visualization, or a map/itinerary would
 
 Example:
 
-```json
+```dsh-compare
 {
   "title": "Pick a weekday project laptop",
   "description": "Approximate USD prices. Battery figures are manufacturer-rated video playback.",
@@ -95,7 +96,7 @@ Example:
 
 Example:
 
-```json
+```dsh-dashboard
 {
   "title": "Quarterly revenue",
   "description": "USD thousands, from the figures provided in this chat.",
@@ -128,7 +129,7 @@ Example:
 
 Example:
 
-```json
+```dsh-map
 {
   "title": "Rome weekend",
   "description": "Approximate coordinates for three central stops. The route is a planning sketch, not road directions.",
@@ -141,8 +142,96 @@ Example:
 }
 ```
 
+## Flow diagram — `dsh-flow`
+
+```text
+{
+  "title": string,
+  "description"?: string,
+  "nodes": [
+    {
+      "id": string,
+      "title": string,
+      "detail"?: string,
+      "tone"?: "neutral" | "brand" | "success" | "warning" | "danger"
+    }
+  ],
+  "rows"?: [[nodeId, ...]],
+  "edges"?: [
+    { "from": nodeId, "to": nodeId, "label"?: string, "tone"?: "neutral" | "brand" | "success" | "warning" | "danger" }
+  ],
+  "caption"?: string
+}
+```
+
+- Use 2-18 nodes with unique `id`s and short titles/details. Keep each node's idea to a few words; details are truncated after two lines.
+- `rows` lists node ids left to right, up to six per row. For a clean layout, use at most three or four rows. Omitted nodes are placed automatically in rows of four.
+- `edges` are drawn left to right when they connect adjacent nodes in the same row. Other same-row edges loop beneath the row. Forward edges between different rows curve between them; upward feedback edges route around the outside of the diagram.
+- If `edges` is omitted, each row is linked left to right automatically. Include `edges` for branches, jumps, and feedback loops.
+- `tone` colors boxes and arrows: `brand` for emphasis, `success` for a good outcome, `warning`/`danger` for risks, `neutral` for ordinary steps.
+- This is a static schematic diagram, not a full graph-layout engine. Keep node ids short, avoid duplicate boxes, and state the main takeaway in `description`.
+- Use `caption` only for an extra takeaway or caveat that is not already in `description`; do not repeat the header text.
+
+Example:
+
+```dsh-flow
+{
+  "title": "One training loop",
+  "description": "The model predicts, measures its error, and adjusts its weights.",
+  "nodes": [
+    {"id": "input", "title": "Input", "detail": "Give the model an example"},
+    {"id": "prediction", "title": "Prediction", "detail": "The model produces an answer", "tone": "brand"},
+    {"id": "loss", "title": "Loss function", "detail": "Compare prediction with target", "tone": "warning"},
+    {"id": "gradients", "title": "Gradients", "detail": "Find how each weight affects loss"},
+    {"id": "optimizer", "title": "Optimizer", "detail": "Adjust the weights", "tone": "success"}
+  ],
+  "rows": [["input", "prediction", "loss", "gradients", "optimizer"]],
+  "edges": [
+    {"from": "input", "to": "prediction"},
+    {"from": "prediction", "to": "loss"},
+    {"from": "loss", "to": "gradients"},
+    {"from": "gradients", "to": "optimizer"},
+    {"from": "optimizer", "to": "input", "label": "repeat with another batch"}
+  ]
+}
+```
+
+## Highlighted callout — `dsh-callout`
+
+```text
+{
+  "title": string,
+  "tone"?: "neutral" | "brand" | "success" | "warning" | "danger",
+  "body"?: string,
+  "points"?: string[],
+  "footer"?: string
+}
+```
+
+- Use this for one central idea, definition, warning, or takeaway. The title gets a colored highlight and the card is static.
+- Plain text only: no Markdown, HTML, or nested widgets inside `body`, `points`, or `footer`.
+- Keep `body` to one or two short paragraphs and use at most eight points. Put qualifications or a small caveat in `footer`.
+- Use `brand` for the main idea, `success` for a best practice, `warning`/`danger` for risks, and `neutral` for a quiet note.
+- Prefer one callout per answer. If you also include a diagram, put the callout before or after it rather than inside a flow node.
+
+Example:
+
+```dsh-callout
+{
+  "title": "The basic idea",
+  "tone": "brand",
+  "body": "A loss function gives the model a number that measures how badly it performed on a training task.",
+  "points": [
+    "Lower loss usually means the prediction is closer to the desired result.",
+    "Higher loss means it is further away.",
+    "The training algorithm uses the loss to work out how to change the model's weights."
+  ],
+  "footer": "Think of loss as an error score. Training tries to reduce that score."
+}
+```
+
 ## What the user sees
 
-- Widgets are interactive answer blocks, not tools and not editable data. They show after the assistant message settles. During streaming, the plain JSON fence is visible.
+- Widgets are answer blocks, not tools and not editable data. They show after the assistant message settles. During streaming, the plain JSON fence is visible.
 - If the JSON is invalid, the plain fence remains and a small parse notice is shown. Double-check quoting and trailing commas.
-- Avoid more than one widget in an answer unless the user asks for multiple. Keep the prose explanation outside the fence.
+- Use one widget when that is enough. Two can work together, such as a callout and a flow diagram, but avoid stacking widgets unless the user asks for more. Keep the prose explanation outside the fences.

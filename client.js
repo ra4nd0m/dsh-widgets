@@ -63,6 +63,8 @@ window.__ModuleLoader__.load({
       'map.openOsmAria': 'Open {name} in OpenStreetMap',
       'map.disclaimer': 'Schematic map. Dashed lines show visit order, not roads, walking directions, or travel times.',
       'map.noteFallback': '',
+      'flow.defaultTitle': 'Flow diagram',
+      'callout.defaultTitle': 'Key idea',
     }
     const ru = {
       'widget.parseError': 'Не удалось разобрать JSON виджета. Показан исходный блок.',
@@ -114,6 +116,8 @@ window.__ModuleLoader__.load({
       'map.openOsmAria': 'Открыть {name} в OpenStreetMap',
       'map.disclaimer': 'Схематическая карта. Пунктир показывает порядок посещения, а не дороги, пешие маршруты или время в пути.',
       'map.noteFallback': '',
+      'flow.defaultTitle': 'Схема процесса',
+      'callout.defaultTitle': 'Главная мысль',
     }
 
     function clipString(value, max) {
@@ -143,6 +147,14 @@ window.__ModuleLoader__.load({
 
     function parseMap(code) {
       return normalizeMap(parseObject(code))
+    }
+
+    function parseFlow(code) {
+      return normalizeFlow(parseObject(code))
+    }
+
+    function parseCallout(code) {
+      return normalizeCallout(parseObject(code))
     }
 
     function normalizeCompare(value) {
@@ -255,6 +267,109 @@ window.__ModuleLoader__.load({
         description: clipString(value.description, 500),
         places,
         itinerary,
+      }
+    }
+
+    function normalizeTone(value, fallback) {
+      return ['neutral', 'brand', 'success', 'warning', 'danger'].includes(value) ? value : fallback
+    }
+
+    function normalizeFlow(value) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+      const rawNodes = Array.isArray(value.nodes) ? value.nodes.slice(0, 18) : []
+      const nodes = []
+      const nodeIds = new Set()
+      for (let index = 0; index < rawNodes.length; index += 1) {
+        const raw = rawNodes[index]
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+        const title = clipString(raw.title ?? raw.label, 120)
+        if (!title) continue
+        let id = clipString(raw.id, 60) || `node-${index + 1}`
+        if (nodeIds.has(id)) return null
+        nodeIds.add(id)
+        nodes.push({
+          id,
+          title,
+          detail: clipString(raw.detail ?? raw.subtitle, 240),
+          tone: normalizeTone(raw.tone, 'neutral'),
+        })
+      }
+      if (nodes.length < 2) return null
+
+      const placed = new Set()
+      const rows = []
+      if (Array.isArray(value.rows)) {
+        for (const rawRow of value.rows) {
+          if (!Array.isArray(rawRow)) continue
+          const row = []
+          for (const rawId of rawRow.slice(0, 6)) {
+            if (typeof rawId !== 'string') continue
+            const id = rawId.trim()
+            if (!nodeIds.has(id) || placed.has(id)) continue
+            placed.add(id)
+            row.push(id)
+          }
+          if (row.length > 0) rows.push(row)
+        }
+      }
+      const leftover = nodes.map(node => node.id).filter(id => !placed.has(id))
+      for (let index = 0; index < leftover.length; index += 4) {
+        rows.push(leftover.slice(index, index + 4))
+      }
+      if (rows.length === 0) return null
+
+      const edges = []
+      if (Array.isArray(value.edges)) {
+        for (const raw of value.edges.slice(0, 24)) {
+          if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+          const from = typeof raw.from === 'string' ? raw.from.trim() : ''
+          const to = typeof raw.to === 'string' ? raw.to.trim() : ''
+          if (from === to || !nodeIds.has(from) || !nodeIds.has(to)) continue
+          edges.push({
+            from,
+            to,
+            label: clipString(raw.label, 40),
+            tone: normalizeTone(raw.tone, 'neutral'),
+          })
+        }
+      } else {
+        for (const row of rows) {
+          for (let index = 0; index + 1 < row.length; index += 1) {
+            edges.push({ from: row[index], to: row[index + 1], label: '', tone: 'neutral' })
+          }
+        }
+      }
+
+      return {
+        title: clipString(value.title, 160),
+        description: clipString(value.description, 500),
+        rows,
+        nodes,
+        edges,
+        caption: clipString(value.caption, 300),
+      }
+    }
+
+    function normalizeCallout(value) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+      const title = clipString(value.title, 120)
+      const body = clipString(value.body, 1000)
+      const points = []
+      if (Array.isArray(value.points)) {
+        for (const raw of value.points.slice(0, 8)) {
+          const text = typeof raw === 'string' ? raw : raw && typeof raw === 'object' && typeof raw.text === 'string' ? raw.text : ''
+          const point = clipString(text, 300)
+          if (point) points.push(point)
+        }
+      }
+      const footer = clipString(value.footer, 300)
+      if (!title && !body && points.length === 0) return null
+      return {
+        title,
+        tone: normalizeTone(value.tone, 'brand'),
+        body,
+        points,
+        footer,
       }
     }
 
@@ -373,6 +488,173 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function arrowHead(endX, endY, dx, dy) {
+      const length = Math.hypot(dx, dy) || 1
+      const ux = dx / length
+      const uy = dy / length
+      const px = -uy
+      const py = ux
+      const baseX = endX - ux * 8
+      const baseY = endY - uy * 8
+      return `${endX},${endY} ${baseX + px * 3.5},${baseY + py * 3.5} ${baseX - px * 3.5},${baseY - py * 3.5}`
+    }
+
+    function roundedPath(points, radius = 8) {
+      if (!Array.isArray(points) || points.length < 2) return ''
+      let path = `M ${points[0][0]} ${points[0][1]}`
+      for (let index = 1; index < points.length - 1; index += 1) {
+        const [previousX, previousY] = points[index - 1]
+        const [x, y] = points[index]
+        const [nextX, nextY] = points[index + 1]
+        const incoming = Math.hypot(x - previousX, y - previousY)
+        const outgoing = Math.hypot(nextX - x, nextY - y)
+        if (incoming < 0.001 || outgoing < 0.001) {
+          path += ` L ${x} ${y}`
+          continue
+        }
+        const corner = Math.min(radius, incoming / 2, outgoing / 2)
+        const incomingX = (x - previousX) / incoming
+        const incomingY = (y - previousY) / incoming
+        const outgoingX = (nextX - x) / outgoing
+        const outgoingY = (nextY - y) / outgoing
+        path += ` L ${x - incomingX * corner} ${y - incomingY * corner} Q ${x} ${y} ${x + outgoingX * corner} ${y + outgoingY * corner}`
+      }
+      const [lastX, lastY] = points[points.length - 1]
+      return `${path} L ${lastX} ${lastY}`
+    }
+
+    function flowLayout(data) {
+      const width = 800
+      const padX = 24
+      const padY = 50
+      const gapX = 24
+      const rowGap = 46
+      const nodeWidthMax = 260
+      const nodeHeight = 88
+      const positions = new Map()
+
+      const detourCounts = data.rows.map(() => 0)
+      for (const edge of data.edges) {
+        const fromRow = data.rows.findIndex(row => row.includes(edge.from))
+        const toRow = data.rows.findIndex(row => row.includes(edge.to))
+        if (fromRow < 0 || fromRow !== toRow) continue
+        const fromCol = data.rows[fromRow].indexOf(edge.from)
+        const toCol = data.rows[fromRow].indexOf(edge.to)
+        if (toCol !== fromCol + 1) detourCounts[fromRow] += 1
+      }
+
+      let cursorY = padY
+      data.rows.forEach((row, rowIndex) => {
+        const count = row.length
+        const available = width - padX * 2 - gapX * Math.max(0, count - 1)
+        const nodeWidth = count > 0 ? Math.min(nodeWidthMax, available / count) : nodeWidthMax
+        const totalWidth = nodeWidth * count + gapX * Math.max(0, count - 1)
+        const startX = (width - totalWidth) / 2
+        row.forEach((nodeId, col) => {
+          positions.set(nodeId, {
+            id: nodeId,
+            row: rowIndex,
+            col,
+            x: startX + col * (nodeWidth + gapX),
+            y: cursorY,
+            w: nodeWidth,
+            h: nodeHeight,
+          })
+        })
+        cursorY += nodeHeight
+        if (rowIndex < data.rows.length - 1) cursorY += rowGap
+        if (detourCounts[rowIndex] > 0) cursorY += 34 + (detourCounts[rowIndex] - 1) * 16
+      })
+
+      const height = cursorY + padY
+      const lanes = data.rows.map(() => 0)
+      const edges = []
+      for (const edge of data.edges) {
+        const from = positions.get(edge.from)
+        const to = positions.get(edge.to)
+        if (!from || !to || edge.from === edge.to) continue
+        const sourceX = from.x + from.w / 2
+        const sourceY = from.y + from.h / 2
+        const targetX = to.x + to.w / 2
+
+        if (from.row === to.row) {
+          if (to.col === from.col + 1) {
+            const startX = from.x + from.w
+            const endX = to.x
+            edges.push({
+              ...edge,
+              path: `M ${startX} ${sourceY} L ${endX} ${sourceY}`,
+              labelX: (startX + endX) / 2,
+              labelY: sourceY - 9,
+              arrow: arrowHead(endX, sourceY, 1, 0),
+            })
+          } else {
+            const lane = lanes[from.row]
+            lanes[from.row] += 1
+            const drop = 24 + lane * 16
+            const startY = from.y + from.h
+            const endY = to.y + to.h
+            const laneY = Math.max(startY, endY) + drop
+            const direction = targetX >= sourceX ? 1 : -1
+            const radius = 8
+            const path = Math.abs(targetX - sourceX) < 1
+              ? `M ${sourceX} ${startY} L ${targetX} ${endY}`
+              : `M ${sourceX} ${startY} L ${sourceX} ${laneY - radius} Q ${sourceX} ${laneY} ${sourceX + direction * radius} ${laneY} L ${targetX - direction * radius} ${laneY} Q ${targetX} ${laneY} ${targetX} ${laneY - radius} L ${targetX} ${endY}`
+            edges.push({
+              ...edge,
+              path,
+              labelX: (sourceX + targetX) / 2,
+              labelY: laneY + 15,
+              arrow: arrowHead(targetX, endY, 0, -1),
+            })
+          }
+        } else if (to.row < from.row) {
+          const side = (sourceX + targetX) / 2 < width / 2 ? 'left' : 'right'
+          const laneX = side === 'left' ? 10 : width - 10
+          const startY = from.y + from.h
+          const bottomY = startY + 18
+          const topY = to.y - 18
+          const endY = to.y
+          edges.push({
+            ...edge,
+            path: roundedPath([
+              [sourceX, startY],
+              [sourceX, bottomY],
+              [laneX, bottomY],
+              [laneX, topY],
+              [targetX, topY],
+              [targetX, endY],
+            ]),
+            labelX: (laneX + targetX) / 2,
+            labelY: topY - 8,
+            arrow: arrowHead(targetX, endY, 0, 1),
+          })
+        } else {
+          const startY = from.y + from.h
+          const endY = to.y
+          const deltaY = endY - startY
+          const control1Y = startY + deltaY * 0.5
+          const control2Y = endY - deltaY * 0.5
+          edges.push({
+            ...edge,
+            path: `M ${sourceX} ${startY} C ${sourceX} ${control1Y}, ${targetX} ${control2Y}, ${targetX} ${endY}`,
+            labelX: (sourceX + targetX) / 2,
+            labelY: (startY + endY) / 2 - 6,
+            arrow: arrowHead(targetX, endY, 0, endY - control2Y),
+          })
+        }
+      }
+
+      return {
+        width,
+        height,
+        nodes: data.nodes
+          .map(node => positions.has(node.id) ? { node, ...positions.get(node.id) } : null)
+          .filter(Boolean),
+        edges,
+      }
+    }
+
     function fallbackTranslate(key, variables = {}) {
       const template = en[key] ?? key
       return String(template).replace(/\{(\w+)\}/g, (_, name) => variables[name] === undefined ? '' : String(variables[name]))
@@ -392,6 +674,54 @@ window.__ModuleLoader__.load({
       success: 'var(--dsw-alias-state-success-primary)',
       warn: 'var(--dsw-alias-state-warn-primary)',
       error: 'var(--dsw-alias-state-error-primary)',
+    }
+
+    const TONE_STYLES = {
+      neutral: {
+        nodeFill: COLORS.layer2,
+        nodeStroke: COLORS.borderStrong,
+        edge: COLORS.secondary,
+        accent: COLORS.primary,
+        wash: COLORS.layer2,
+        highlight: 'var(--dsw-alias-interactive-bg-hover)',
+        border: COLORS.border,
+      },
+      brand: {
+        nodeFill: 'color-mix(in srgb, var(--dsw-alias-state-business-primary, #5B8DEF) 8%, transparent)',
+        nodeStroke: 'color-mix(in srgb, var(--dsw-alias-state-business-primary, #5B8DEF) 42%, transparent)',
+        edge: 'var(--dsw-alias-state-business-primary, #5B8DEF)',
+        accent: 'var(--dsw-alias-state-business-primary, #5B8DEF)',
+        wash: 'color-mix(in srgb, var(--dsw-alias-state-business-primary, #5B8DEF) 7%, transparent)',
+        highlight: 'color-mix(in srgb, var(--dsw-alias-state-business-primary, #5B8DEF) 15%, transparent)',
+        border: 'color-mix(in srgb, var(--dsw-alias-state-business-primary, #5B8DEF) 32%, transparent)',
+      },
+      success: {
+        nodeFill: 'color-mix(in srgb, var(--dsw-alias-state-success-primary) 8%, transparent)',
+        nodeStroke: 'color-mix(in srgb, var(--dsw-alias-state-success-primary) 42%, transparent)',
+        edge: COLORS.success,
+        accent: COLORS.success,
+        wash: 'color-mix(in srgb, var(--dsw-alias-state-success-primary) 7%, transparent)',
+        highlight: 'color-mix(in srgb, var(--dsw-alias-state-success-primary) 15%, transparent)',
+        border: 'color-mix(in srgb, var(--dsw-alias-state-success-primary) 32%, transparent)',
+      },
+      warning: {
+        nodeFill: 'color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, transparent)',
+        nodeStroke: 'color-mix(in srgb, var(--dsw-alias-state-warn-primary) 42%, transparent)',
+        edge: COLORS.warn,
+        accent: COLORS.warn,
+        wash: 'color-mix(in srgb, var(--dsw-alias-state-warn-primary) 7%, transparent)',
+        highlight: 'color-mix(in srgb, var(--dsw-alias-state-warn-primary) 15%, transparent)',
+        border: 'color-mix(in srgb, var(--dsw-alias-state-warn-primary) 32%, transparent)',
+      },
+      danger: {
+        nodeFill: 'color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent)',
+        nodeStroke: 'color-mix(in srgb, var(--dsw-alias-state-error-primary) 42%, transparent)',
+        edge: COLORS.error,
+        accent: COLORS.error,
+        wash: 'color-mix(in srgb, var(--dsw-alias-state-error-primary) 7%, transparent)',
+        highlight: 'color-mix(in srgb, var(--dsw-alias-state-error-primary) 15%, transparent)',
+        border: 'color-mix(in srgb, var(--dsw-alias-state-error-primary) 32%, transparent)',
+      },
     }
 
     const textInputStyle = {
@@ -461,6 +791,21 @@ window.__ModuleLoader__.load({
           h('rect', { key: 'c', x: 11.8, y: 2.8, width: 2.4, height: 10.4, rx: 0.8, fill: 'currentColor' }),
         ])
       }
+      if (kind === 'flow') {
+        return h('svg', { viewBox: '0 0 18 18', width: 18, height: 18, fill: 'none', 'aria-hidden': true, style: { flex: 'none' } }, [
+          h('rect', { key: 'a', x: 1.4, y: 6.5, width: 4.4, height: 5, rx: 1.3, stroke: 'currentColor', strokeWidth: 1.25 }),
+          h('rect', { key: 'b', x: 6.8, y: 6.5, width: 4.4, height: 5, rx: 1.3, stroke: 'currentColor', strokeWidth: 1.25 }),
+          h('rect', { key: 'c', x: 12.2, y: 6.5, width: 4.4, height: 5, rx: 1.3, stroke: 'currentColor', strokeWidth: 1.25 }),
+          h('path', { key: 'arrows', d: 'M5.8 9h1M11.2 9h1', stroke: 'currentColor', strokeWidth: 1.1, strokeLinecap: 'round' }),
+        ])
+      }
+      if (kind === 'callout') {
+        return h('svg', { viewBox: '0 0 18 18', width: 18, height: 18, fill: 'none', 'aria-hidden': true, style: { flex: 'none' } }, [
+          h('rect', { key: 'box', x: 1.5, y: 2.5, width: 15, height: 10.8, rx: 3, stroke: 'currentColor', strokeWidth: 1.25 }),
+          h('path', { key: 'tail', d: 'M5.4 13.3 4.3 16.4 8.6 13.3', stroke: 'currentColor', strokeWidth: 1.25, strokeLinejoin: 'round' }),
+          h('path', { key: 'lines', d: 'M5.2 6.3h7.6M5.2 9.2h5.4', stroke: 'currentColor', strokeWidth: 1.1, strokeLinecap: 'round' }),
+        ])
+      }
       return h('svg', { viewBox: '0 0 18 18', width: 18, height: 18, fill: 'none', 'aria-hidden': true, style: { flex: 'none' } }, [
         h('path', { key: 'pin', d: 'M9 16C9 16 14 10.7 14 6.7A5 5 0 0 0 4 6.7C4 10.7 9 16 9 16Z', stroke: 'currentColor', strokeWidth: 1.3, strokeLinejoin: 'round' }),
         h('circle', { key: 'dot', cx: 9, cy: 6.7, r: 1.55, fill: 'currentColor' }),
@@ -468,7 +813,7 @@ window.__ModuleLoader__.load({
     }
 
     function WidgetShell({ kind, title, description, t, children }) {
-      const heading = title || t(kind === 'dashboard' ? 'dashboard.defaultTitle' : kind === 'map' ? 'map.defaultTitle' : 'compare.defaultTitle')
+      const heading = title || t(kind === 'dashboard' ? 'dashboard.defaultTitle' : kind === 'map' ? 'map.defaultTitle' : kind === 'flow' ? 'flow.defaultTitle' : kind === 'callout' ? 'callout.defaultTitle' : 'compare.defaultTitle')
       return h('div', {
         style: {
           margin: '8px 0',
@@ -912,6 +1257,219 @@ window.__ModuleLoader__.load({
       ]))
     }
 
+    function FlowDiagramWidget({ data, t }) {
+      const layout = flowLayout(data)
+      const titleById = new Map(data.nodes.map(node => [node.id, node.title]))
+      const describedNodes = data.nodes.map(node => node.detail ? `${node.title} (${node.detail})` : node.title)
+      const describedEdges = layout.edges.map(edge => {
+        const fromTitle = titleById.get(edge.from) || edge.from
+        const toTitle = titleById.get(edge.to) || edge.to
+        return edge.label ? `${fromTitle} to ${toTitle}, ${edge.label}` : `${fromTitle} to ${toTitle}`
+      })
+      const ariaLabel = [
+        data.title || t('flow.defaultTitle'),
+        data.description,
+        `Nodes: ${describedNodes.join('; ')}.`,
+        describedEdges.length > 0 ? `Connections: ${describedEdges.join('; ')}.` : '',
+        data.caption,
+      ].filter(Boolean).join(' ')
+      const svg = h('svg', {
+        viewBox: `0 0 ${layout.width} ${layout.height}`,
+        role: 'img',
+        'aria-label': ariaLabel,
+        style: { display: 'block', width: '100%', height: 'auto', maxWidth: '100%' },
+      }, [
+        ...layout.edges.map((edge, index) => {
+          const tone = TONE_STYLES[edge.tone] || TONE_STYLES.neutral
+          return h('g', { key: `edge-${index}` }, [
+            h('path', {
+              key: 'path',
+              d: edge.path,
+              fill: 'none',
+              stroke: tone.edge,
+              strokeWidth: 1.7,
+              strokeLinecap: 'round',
+              strokeLinejoin: 'round',
+            }),
+            h('polygon', { key: 'arrow', points: edge.arrow, fill: tone.edge }),
+          ])
+        }),
+        ...layout.nodes.map(({ node, x, y, w, h: boxHeight }) => {
+          const tone = TONE_STYLES[node.tone] || TONE_STYLES.neutral
+          return h('g', { key: node.id }, [
+            h('rect', {
+              key: 'box',
+              x,
+              y,
+              width: w,
+              height: boxHeight,
+              rx: 12,
+              style: { fill: tone.nodeFill, stroke: tone.nodeStroke, strokeWidth: 1.3 },
+            }),
+            h('foreignObject', {
+              key: 'text',
+              x,
+              y,
+              width: w,
+              height: boxHeight,
+              style: { pointerEvents: 'none' },
+            }, h('div', {
+              xmlns: 'http://www.w3.org/1999/xhtml',
+              title: node.detail ? `${node.title} — ${node.detail}` : node.title,
+              style: {
+                boxSizing: 'border-box',
+                width: '100%',
+                height: '100%',
+                padding: '9px 8px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 3,
+                textAlign: 'center',
+                fontFamily: 'inherit',
+                color: COLORS.primary,
+              },
+            }, [
+              h('div', {
+                key: 'title',
+                style: {
+                  display: '-webkit-box',
+                  WebkitBoxOrient: 'vertical',
+                  WebkitLineClamp: 2,
+                  overflow: 'hidden',
+                  fontSize: 12.5,
+                  lineHeight: '16px',
+                  fontWeight: 650,
+                  color: COLORS.primary,
+                  overflowWrap: 'anywhere',
+                },
+              }, node.title),
+              node.detail ? h('div', {
+                key: 'detail',
+                style: {
+                  display: '-webkit-box',
+                  WebkitBoxOrient: 'vertical',
+                  WebkitLineClamp: 2,
+                  overflow: 'hidden',
+                  fontSize: 10.5,
+                  lineHeight: '14px',
+                  color: COLORS.secondary,
+                  overflowWrap: 'anywhere',
+                },
+              }, node.detail) : null,
+            ])),
+          ])
+        }),
+        ...layout.edges.map((edge, index) => edge.label ? h('text', {
+          key: `label-${index}`,
+          x: edge.labelX,
+          y: edge.labelY,
+          textAnchor: 'middle',
+          fontSize: 10.5,
+          fontWeight: 500,
+          fill: COLORS.secondary,
+          stroke: COLORS.layer1,
+          strokeWidth: 4,
+          style: { paintOrder: 'stroke', pointerEvents: 'none' },
+        }, edge.label) : null),
+      ])
+      return h(WidgetShell, {
+        kind: 'flow',
+        title: data.title || t('flow.defaultTitle'),
+        description: data.description,
+        t,
+      }, [
+        svg,
+        data.caption ? h('p', { key: 'caption', style: { margin: '8px 0 0', color: COLORS.tertiary, fontSize: 11, lineHeight: '16px' } }, data.caption) : null,
+      ])
+    }
+
+    function CalloutWidget({ data, t }) {
+      const tone = TONE_STYLES[data.tone] || TONE_STYLES.brand
+      const title = data.title || t('callout.defaultTitle')
+      const hasBody = Boolean(data.body || data.points.length || data.footer)
+      return h('div', {
+        role: 'note',
+        style: {
+          margin: '8px 0',
+          padding: '12px 14px 13px',
+          border: `1px solid ${tone.border}`,
+          borderRadius: 12,
+          background: tone.wash,
+          color: COLORS.primary,
+          boxSizing: 'border-box',
+          minWidth: 0,
+          maxWidth: '100%',
+          fontFamily: 'inherit',
+          fontSize: 12.5,
+          lineHeight: '19px',
+        },
+      }, [
+        h('div', { key: 'head', style: { display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: hasBody ? 7 : 0 } }, [
+          h('span', { key: 'mark', style: { display: 'inline-flex', color: tone.accent, paddingTop: 2, flex: 'none' } }, h(WidgetMark, { kind: 'callout' })),
+          h('span', {
+            key: 'title',
+            style: {
+              display: 'inline',
+              padding: '2px 8px 3px',
+              borderRadius: 6,
+              background: tone.highlight,
+              color: tone.accent,
+              fontSize: 14,
+              lineHeight: '21px',
+              fontWeight: 650,
+              overflowWrap: 'anywhere',
+              boxDecorationBreak: 'clone',
+              WebkitBoxDecorationBreak: 'clone',
+            },
+          }, title),
+        ]),
+        data.body ? h('p', {
+          key: 'body',
+          style: {
+            margin: 0,
+            color: COLORS.primary,
+            fontSize: 12.5,
+            lineHeight: '19px',
+            overflowWrap: 'anywhere',
+            whiteSpace: 'pre-wrap',
+          },
+        }, data.body) : null,
+        data.points.length > 0 ? h('ul', {
+          key: 'points',
+          style: {
+            margin: '6px 0 0',
+            padding: 0,
+            listStyle: 'none',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 3,
+          },
+        }, data.points.map((point, index) => h('li', {
+          key: index,
+          style: { display: 'flex', alignItems: 'flex-start', gap: 8 },
+        }, [
+          h('span', {
+            key: 'dot',
+            'aria-hidden': true,
+            style: { flex: 'none', width: 6, height: 6, marginTop: 7, borderRadius: '50%', background: tone.accent },
+          }),
+          h('span', { key: 'text', style: { overflowWrap: 'anywhere' } }, point),
+        ]))) : null,
+        data.footer ? h('p', {
+          key: 'footer',
+          style: {
+            margin: '7px 0 0',
+            color: COLORS.tertiary,
+            fontSize: 11,
+            lineHeight: '16px',
+            overflowWrap: 'anywhere',
+          },
+        }, data.footer) : null,
+      ])
+    }
+
     class WidgetErrorBoundary extends React.Component {
       constructor(props) {
         super(props)
@@ -954,6 +1512,8 @@ window.__ModuleLoader__.load({
     const CompareLayer = makeWidgetLayer(parseCompare, CompareWidget, 'compare')
     const DashboardLayer = makeWidgetLayer(parseDashboard, DashboardWidget, 'dashboard')
     const MapLayer = makeWidgetLayer(parseMap, MapItineraryWidget, 'map')
+    const FlowLayer = makeWidgetLayer(parseFlow, FlowDiagramWidget, 'flow')
+    const CalloutLayer = makeWidgetLayer(parseCallout, CalloutWidget, 'callout')
 
     return {
       inject: ['slots', 'locale'],
@@ -980,14 +1540,32 @@ window.__ModuleLoader__.load({
           order: 100,
           locale: NS,
         }, MapLayer))
+        ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
+          name: 'conversation.chat.markdown.fence',
+          key: 'dsh-flow',
+          id: '@local/dsh-widgets/fence/flow',
+          order: 100,
+          locale: NS,
+        }, FlowLayer))
+        ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
+          name: 'conversation.chat.markdown.fence',
+          key: 'dsh-callout',
+          id: '@local/dsh-widgets/fence/callout',
+          order: 100,
+          locale: NS,
+        }, CalloutLayer))
       },
       __test: {
         normalizeCompare,
         normalizeDashboard,
         normalizeMap,
+        normalizeFlow,
+        normalizeCallout,
         parseCompare,
         parseDashboard,
         parseMap,
+        parseFlow,
+        parseCallout,
         compareAttributeKeys,
         differingAttributeKeys,
         compareVisibleOptions,
@@ -996,6 +1574,7 @@ window.__ModuleLoader__.load({
         formatMetric,
         moveItem,
         mapProjection,
+        flowLayout,
       },
     }
   },

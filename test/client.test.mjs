@@ -131,6 +131,62 @@ assert.ok(eastward.x > westward.x)
 assert.ok(projection.points.find(point => point.id === 'trevi').y < projection.points.find(point => point.id === 'colosseum').y)
 assert.equal(api.parseMap(JSON.stringify(rawMap)).places[0].note, 'Start early')
 
+const rawFlow = {
+  title: 'How training works',
+  description: 'A schematic of one training loop.',
+  nodes: [
+    { id: 'data', title: 'Input', detail: 'Give an example' },
+    { id: 'model', title: 'Prediction', detail: 'Produce an answer', tone: 'brand' },
+    { id: 'loss', title: 'Loss', detail: 'Compare with the target', tone: 'warning' },
+    { id: 'optimizer', title: 'Optimizer', detail: 'Adjust the weights', tone: 'success' },
+  ],
+  rows: [['data', 'model', 'loss'], ['optimizer']],
+  edges: [
+    { from: 'data', to: 'model' },
+    { from: 'model', to: 'loss', label: 'score' },
+    { from: 'loss', to: 'optimizer' },
+    { from: 'optimizer', to: 'data', label: 'repeat' },
+    { from: 'loss', to: 'missing' },
+    { from: 'loss', to: 'loss' },
+  ],
+}
+const flow = api.normalizeFlow(rawFlow)
+assert.equal(flow.nodes.length, 4)
+assert.deepEqual(flow.rows, [['data', 'model', 'loss'], ['optimizer']])
+assert.equal(flow.nodes[1].tone, 'brand')
+assert.deepEqual(flow.edges.map(edge => `${edge.from}->${edge.to}`), ['data->model', 'model->loss', 'loss->optimizer', 'optimizer->data'])
+assert.equal(api.normalizeFlow({ nodes: [{ title: 'Only one' }] }), null)
+assert.equal(api.normalizeFlow({ nodes: [{ id: 'step', title: 'A' }, { id: 'step', title: 'B' }] }), null)
+const autoFlow = api.normalizeFlow({ nodes: [{ title: 'A' }, { title: 'B' }, { title: 'C' }] })
+assert.deepEqual(autoFlow.rows, [['node-1', 'node-2', 'node-3']])
+assert.equal(autoFlow.edges.length, 2)
+assert.equal(api.parseFlow(JSON.stringify(rawFlow)).edges.length, 4)
+assert.equal(api.parseFlow('{bad json'), null)
+const initialLayout = api.flowLayout(flow)
+assert.equal(initialLayout.width, 800)
+assert.equal(initialLayout.nodes.length, 4)
+assert.ok(initialLayout.nodes.every(item => item.x >= 0 && item.x + item.w <= initialLayout.width && item.y >= 0 && item.y + item.h <= initialLayout.height))
+assert.ok(initialLayout.edges.every(edge => edge.path.startsWith('M ') && edge.arrow.includes(',')))
+assert.equal(initialLayout.edges.length, 4)
+const feedbackEdge = initialLayout.edges.find(edge => edge.from === 'optimizer' && edge.to === 'data')
+assert.ok(feedbackEdge, 'the upward feedback edge is rendered')
+assert.ok(feedbackEdge.path.includes(' L '), 'upward feedback is routed orthogonally around the outside')
+assert.ok(feedbackEdge.labelY < initialLayout.nodes.find(item => item.node.id === 'data').y, 'the feedback label sits above the target row')
+
+const callout = api.normalizeCallout({
+  title: 'The basic idea',
+  tone: 'brand',
+  body: 'A loss function gives the model a score.',
+  points: ['Lower loss is better.', 'Higher loss means a worse match.'],
+  footer: 'Scores are estimates.',
+})
+assert.equal(callout.tone, 'brand')
+assert.equal(callout.points.length, 2)
+assert.equal(api.normalizeCallout({ tone: 'success' }), null)
+assert.equal(api.normalizeCallout({ title: 'Warning', tone: 'nonsense' }).tone, 'brand')
+assert.equal(api.parseCallout('{bad json'), null)
+assert.deepEqual(api.parseCallout(JSON.stringify({ title: 'Key idea', points: ['A', 3, { text: 'B' }] })).points, ['A', 'B'])
+
 const registered = []
 let dictionaryRegistered = false
 const ctx = {
@@ -159,11 +215,13 @@ const ctx = {
 }
 plugin.apply(ctx)
 assert.equal(dictionaryRegistered, true)
-assert.deepEqual(registered.map(entry => entry.options.key), ['dsh-compare', 'dsh-dashboard', 'dsh-map'])
+assert.deepEqual(registered.map(entry => entry.options.key), ['dsh-compare', 'dsh-dashboard', 'dsh-map', 'dsh-flow', 'dsh-callout'])
 assert.deepEqual(registered.map(entry => entry.options.id), [
   '@local/dsh-widgets/fence/compare',
   '@local/dsh-widgets/fence/dashboard',
   '@local/dsh-widgets/fence/map',
+  '@local/dsh-widgets/fence/flow',
+  '@local/dsh-widgets/fence/callout',
 ])
 assert.ok(registered.every(entry => entry.options.name === 'conversation.chat.markdown.fence'))
 assert.ok(registered.every(entry => entry.options.locale === 'widgets'))
