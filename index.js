@@ -14,7 +14,7 @@ export const name = 'dsh-widgets'
 export const inject = ['skills']
 
 export const SKILL_NAME = 'interactive-widgets'
-const SKILL_DESCRIPTION = 'Render DSH answer widgets: compare options, explore a data dashboard, arrange a map itinerary, draw a flow diagram, or highlight a key idea.'
+const SKILL_DESCRIPTION = 'Render DSH answer widgets: compare options, explore data, arrange a map, draw a flow diagram, highlight an idea, run an interactive chart, or compare a timeline.'
 
 const INTENT_PATTERNS = {
   compare: [
@@ -51,6 +51,19 @@ const INTENT_PATTERNS = {
     /\b(?:summari[sz]e|summary|overview|recap)\b/i,
     /(?:объясн|что такое|что значит|главн|вывод|итог|простыми словами|кратко|суть)/i,
   ],
+  plot: [
+    /\b(?:interactive|adjustable|animated)\s+(?:chart|graph|plot|demo|demonstration)\b/i,
+    /\b(?:slider|sliders)\b/i,
+    /\b(?:simulate|simulation|parametric|parameter sweep)\b/i,
+    /\b(?:draw|show|make|create|build)\b[\s\S]{0,60}\b(?:trajectory|curve|orbit|waveform)\b/i,
+    /\b(?:projectile|ballistic|orbit|oscillation|waveform)\b/i,
+    /(?:интерактивн[а-я]*\s+(?:график|диаграмм)|ползун|слайдер|симуляц|траектор|баллистик)/i,
+  ],
+  timeline: [
+    /\b(?:timeline|time line|timing breakdown|time breakdown|duration breakdown|phase breakdown)\b/i,
+    /\b(?:compare|comparison|versus|vs\.?)\b[\s\S]{0,80}\b(?:timing|durations?|phases?|startup|recovery)\b/i,
+    /(?:таймлайн|временн[а-я]*\s+шкал|хронологи|разбивк[а-я]*\s+(?:по\s+)?времени|длительност[а-я]*\s+этап)/i,
+  ],
 }
 
 const FLOW_UNSUPPORTED = /\b(?:venn|gantt|pie|bar|line|scatter|network|state|class|entity[- ]relationship|er|use[- ]case)\s+diagrams?\b/i
@@ -61,6 +74,8 @@ const WIDGET_HINTS = {
   map: 'dsh-map :: {"title": string, "description"?: string, "places": [{"id": string, "name": string, "lat": number, "lon": number, "note"?: string}], "itinerary"?: string[]}. Use real decimal WGS84 coordinates and unique place ids. itinerary is an ordered subset of those ids; omit it to start with every place in order. The view is a schematic map plus an editable itinerary list, not road routing.',
   flow: 'dsh-flow :: {"title": string, "description"?: string, "nodes": [{"id": string, "title": string, "detail"?: string, "tone"?: "neutral"|"brand"|"success"|"warning"|"danger"}], "rows"?: [[nodeId, ...]], "edges"?: [{"from": nodeId, "to": nodeId, "label"?: string, "tone"?: "neutral"|"brand"|"success"|"warning"|"danger"}], "caption"?: string}. Use 2-18 nodes with unique ids and short titles/details. rows lists node ids left to right, 1-6 per row; omitted nodes are placed automatically in rows of four. If edges is omitted, each row is linked left to right. Same-row adjacent edges go straight; other same-row edges loop beneath the row. Forward edges between rows curve; upward feedback edges route around the outside. The diagram is static and schematic.',
   callout: 'dsh-callout :: {"title": string, "tone"?: "neutral"|"brand"|"success"|"warning"|"danger", "body"?: string, "points"?: string[], "footer"?: string}. Use for one key idea, definition, warning, or takeaway. Keep body short and use at most 8 points. Plain text only; no Markdown or HTML inside. The title gets a colored highlight and the card is static.',
+  plot: 'dsh-plot :: {"title": string, "description"?: string, "xLabel"?: string, "yLabel"?: string, "smooth"?: boolean, "slider": {"label"?: string, "unit"?: string, "decimals"?: number, "min"?: number, "max"?: number, "step"?: number, "value"?: number}, "series": [{"name": string, "tone"?: "neutral"|"brand"|"success"|"warning"|"danger", "line"?: "solid"|"dashed"|"dotted", "markers"?: boolean}], "frames": [{"value": number, "series": [[[x, y], ...], ...], "metrics"?: number[]}], "metrics"?: [{"label": string, "unit"?: string, "decimals"?: number, "hint"?: string}], "caption"?: string}. Use 2-16 frames with increasing values and the same number of [x,y] points per series in every frame. The slider linearly interpolates points and numeric metrics between frames; it does not run a physics engine. Use smooth:true for curved trajectories. Keep 1-4 series, up to 60 points, and 1-6 metrics; every frame metrics array must match the top-level metrics count. Legend entries toggle series visibility. Keep the payload compact: 3-10 frames and 5-21 points per series are usually enough.',
+  timeline: 'dsh-timeline :: {"title": string, "description"?: string, "rows": [{"label": string, "note"?: string, "segments": [{"label": string, "duration": number, "tone"?: "neutral"|"brand"|"success"|"warning"|"danger"}]}], "metrics"?: [{"label": string, "value": string | number, "unit"?: string, "hint"?: string}], "caption"?: string}. Use 1-5 rows with 1-8 segments each. Durations must be positive; segments are proportional within a row, and rows share one common scale by total duration. The timeline is static, with optional metrics below.',
 }
 
 export function widgetIntentKinds(text) {

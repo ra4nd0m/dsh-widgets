@@ -1,9 +1,9 @@
 {
   "name": "@local/dsh-widgets",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
-  "description": "Answer widgets for DSH: compare options, explore data dashboards, arrange map itineraries, draw flow diagrams, and highlight key ideas.",
+  "description": "Answer widgets for DSH: compare options, explore data, arrange maps, draw flow diagrams, highlight key ideas, run interactive charts, and compare timelines.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

@@ -65,6 +65,16 @@ window.__ModuleLoader__.load({
       'map.noteFallback': '',
       'flow.defaultTitle': 'Flow diagram',
       'callout.defaultTitle': 'Key idea',
+      'plot.defaultTitle': 'Interactive chart',
+      'plot.defaultSlider': 'Value',
+      'plot.toggleSeries': 'Toggle {name}',
+      'plot.toggleHint': 'Select a series to show or hide it.',
+      'plot.omittedFrames': 'Skipped {count} keyframe(s) with a different point count.',
+      'timeline.defaultTitle': 'Timeline',
+      'timeline.rowColumn': 'Row',
+      'timeline.phaseColumn': 'Phase',
+      'timeline.durationColumn': 'Duration',
+      'timeline.total': 'Total',
     }
     const ru = {
       'widget.parseError': 'Не удалось разобрать JSON виджета. Показан исходный блок.',
@@ -118,6 +128,16 @@ window.__ModuleLoader__.load({
       'map.noteFallback': '',
       'flow.defaultTitle': 'Схема процесса',
       'callout.defaultTitle': 'Главная мысль',
+      'plot.defaultTitle': 'Интерактивный график',
+      'plot.defaultSlider': 'Значение',
+      'plot.toggleSeries': 'Переключить {name}',
+      'plot.toggleHint': 'Нажмите на ряд, чтобы показать или скрыть его.',
+      'plot.omittedFrames': 'Пропущено ключевых кадров с другим числом точек: {count}.',
+      'timeline.defaultTitle': 'Хронология',
+      'timeline.rowColumn': 'Ряд',
+      'timeline.phaseColumn': 'Фаза',
+      'timeline.durationColumn': 'Длительность',
+      'timeline.total': 'Всего',
     }
 
     function clipString(value, max) {
@@ -155,6 +175,14 @@ window.__ModuleLoader__.load({
 
     function parseCallout(code) {
       return normalizeCallout(parseObject(code))
+    }
+
+    function parsePlot(code) {
+      return normalizePlot(parseObject(code))
+    }
+
+    function parseTimeline(code) {
+      return normalizeTimeline(parseObject(code))
     }
 
     function normalizeCompare(value) {
@@ -373,6 +401,304 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function normalizePlot(value) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+      const defaultTones = ['brand', 'warning', 'success', 'danger']
+      const rawSeries = Array.isArray(value.series) ? value.series.slice(0, 4) : []
+      const series = []
+      for (let index = 0; index < rawSeries.length; index += 1) {
+        const raw = rawSeries[index]
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+        series.push({
+          name: clipString(raw.name, 80) || `Series ${index + 1}`,
+          tone: normalizeTone(raw.tone, defaultTones[index % defaultTones.length]),
+          line: ['solid', 'dashed', 'dotted'].includes(raw.line) ? raw.line : 'solid',
+          markers: raw.markers !== false,
+        })
+      }
+      if (series.length === 0) return null
+
+      const rawMetrics = Array.isArray(value.metrics) ? value.metrics.slice(0, 6) : []
+      const metrics = []
+      for (const raw of rawMetrics) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+        const label = clipString(raw.label, 60)
+        if (!label) continue
+        const decimals = finiteNumber(raw.decimals)
+        metrics.push({
+          label,
+          unit: clipString(raw.unit, 12),
+          decimals: decimals === undefined ? undefined : Math.max(0, Math.min(4, Math.round(decimals))),
+          hint: clipString(raw.hint, 120),
+        })
+      }
+
+      const rawFrames = Array.isArray(value.frames) ? value.frames.slice(0, 16) : []
+      const candidates = []
+      for (const raw of rawFrames) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+        const frameValue = finiteNumber(raw.value)
+        if (frameValue === undefined) continue
+        const rawFrameSeries = Array.isArray(raw.series) ? raw.series : []
+        if (rawFrameSeries.length !== series.length) continue
+        const frameSeries = []
+        const pointCounts = []
+        let valid = true
+        for (const rawPoints of rawFrameSeries) {
+          if (!Array.isArray(rawPoints)) {
+            valid = false
+            break
+          }
+          const points = []
+          for (const rawPoint of rawPoints.slice(0, 60)) {
+            if (!Array.isArray(rawPoint) || rawPoint.length < 2) {
+              valid = false
+              break
+            }
+            const x = finiteNumber(rawPoint[0])
+            const y = finiteNumber(rawPoint[1])
+            if (x === undefined || y === undefined) {
+              valid = false
+              break
+            }
+            points.push([x, y])
+          }
+          if (!valid || points.length === 0) {
+            valid = false
+            break
+          }
+          frameSeries.push(points)
+          pointCounts.push(points.length)
+        }
+        if (!valid) continue
+
+        let frameMetrics = []
+        if (metrics.length > 0) {
+          const rawFrameMetrics = Array.isArray(raw.metrics) ? raw.metrics : []
+          if (rawFrameMetrics.length < metrics.length) continue
+          let metricsValid = true
+          for (let index = 0; index < metrics.length; index += 1) {
+            const metricValue = finiteNumber(rawFrameMetrics[index])
+            if (metricValue === undefined) {
+              metricsValid = false
+              break
+            }
+            frameMetrics.push(metricValue)
+          }
+          if (!metricsValid) continue
+        }
+
+        const candidate = {
+          value: frameValue,
+          series: frameSeries,
+          metrics: frameMetrics,
+          signature: pointCounts.join('x'),
+        }
+        const existing = candidates.findIndex(frame => frame.value === frameValue)
+        if (existing >= 0) candidates[existing] = candidate
+        else candidates.push(candidate)
+      }
+      if (candidates.length < 2) return null
+      const signatureCounts = new Map()
+      for (const candidate of candidates) {
+        signatureCounts.set(candidate.signature, (signatureCounts.get(candidate.signature) || 0) + 1)
+      }
+      let bestSignature = candidates[0].signature
+      let bestCount = 0
+      for (const candidate of candidates) {
+        const count = signatureCounts.get(candidate.signature) || 0
+        if (count > bestCount) {
+          bestSignature = candidate.signature
+          bestCount = count
+        }
+      }
+      const frames = candidates
+        .filter(candidate => candidate.signature === bestSignature)
+        .map(candidate => ({ value: candidate.value, series: candidate.series, metrics: candidate.metrics }))
+      if (frames.length < 2) return null
+      frames.sort((left, right) => left.value - right.value)
+      const omittedFrames = candidates.length - frames.length
+
+      const rawSlider = value.slider && typeof value.slider === 'object' && !Array.isArray(value.slider) ? value.slider : {}
+      const frameMin = frames[0].value
+      const frameMax = frames[frames.length - 1].value
+      let min = finiteNumber(rawSlider.min)
+      let max = finiteNumber(rawSlider.max)
+      if (min === undefined) min = frameMin
+      if (max === undefined) max = frameMax
+      min = Math.max(min, frameMin)
+      max = Math.min(max, frameMax)
+      if (!(min < max)) {
+        min = frameMin
+        max = frameMax
+      }
+      const rawStep = finiteNumber(rawSlider.step)
+      const step = rawStep !== undefined && rawStep > 0 ? rawStep : (max - min) / 100
+      let sliderValue = finiteNumber(rawSlider.value)
+      if (sliderValue === undefined) sliderValue = (min + max) / 2
+      sliderValue = Math.max(min, Math.min(max, sliderValue))
+      const sliderDecimals = finiteNumber(rawSlider.decimals)
+
+      return {
+        title: clipString(value.title, 160),
+        description: clipString(value.description, 500),
+        xLabel: clipString(value.xLabel ?? value.xAxis, 60),
+        yLabel: clipString(value.yLabel ?? value.yAxis, 60),
+        smooth: value.smooth === true,
+        caption: clipString(value.caption, 300),
+        omittedFrames,
+        series,
+        metrics,
+        frames,
+        slider: {
+          label: clipString(rawSlider.label, 80),
+          unit: clipString(rawSlider.unit, 12),
+          decimals: sliderDecimals === undefined ? undefined : Math.max(0, Math.min(4, Math.round(sliderDecimals))),
+          min,
+          max,
+          step,
+          value: sliderValue,
+        },
+      }
+    }
+
+    function normalizeTimeline(value) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+      const rawRows = Array.isArray(value.rows) ? value.rows.slice(0, 5) : []
+      const rows = []
+      for (const raw of rawRows) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+        const label = clipString(raw.label, 80)
+        if (!label) continue
+        const rawSegments = Array.isArray(raw.segments) ? raw.segments.slice(0, 8) : []
+        const segments = []
+        for (const rawSegment of rawSegments) {
+          if (!rawSegment || typeof rawSegment !== 'object' || Array.isArray(rawSegment)) continue
+          const duration = finiteNumber(rawSegment.duration)
+          if (duration === undefined || duration <= 0) continue
+          segments.push({
+            label: clipString(rawSegment.label, 60),
+            duration,
+            tone: normalizeTone(rawSegment.tone, 'neutral'),
+          })
+        }
+        if (segments.length > 0) rows.push({ label, note: clipString(raw.note, 160), segments })
+      }
+      if (rows.length === 0) return null
+
+      const rawMetrics = Array.isArray(value.metrics) ? value.metrics.slice(0, 6) : []
+      const metrics = []
+      for (const raw of rawMetrics) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+        const label = clipString(raw.label, 60)
+        const rawValue = raw.value
+        let text = typeof rawValue === 'number' && Number.isFinite(rawValue)
+          ? formatNumber(rawValue)
+          : clipString(String(rawValue ?? ''), 80)
+        if (!label || !text) continue
+        const unit = clipString(raw.unit, 12)
+        if (unit && !text.endsWith(unit)) text = appendUnit(text, unit)
+        metrics.push({ label, value: text, hint: clipString(raw.hint, 120) })
+      }
+
+      return {
+        title: clipString(value.title, 160),
+        description: clipString(value.description, 500),
+        caption: clipString(value.caption, 300),
+        rows,
+        metrics,
+      }
+    }
+
+    function plotSample(data, value) {
+      const frames = data.frames
+      const clamped = Math.max(frames[0].value, Math.min(frames[frames.length - 1].value, value))
+      let index = 0
+      while (index + 1 < frames.length && frames[index + 1].value <= clamped) index += 1
+      const lower = frames[index]
+      const upper = frames[Math.min(index + 1, frames.length - 1)]
+      const span = upper.value - lower.value || 1
+      const t = Math.max(0, Math.min(1, (clamped - lower.value) / span))
+      const series = lower.series.map((points, seriesIndex) => points.map((point, pointIndex) => {
+        const other = upper.series[seriesIndex][pointIndex]
+        return [
+          point[0] + (other[0] - point[0]) * t,
+          point[1] + (other[1] - point[1]) * t,
+        ]
+      }))
+      const metrics = lower.metrics.map((metric, metricIndex) => metric + ((upper.metrics[metricIndex] ?? metric) - metric) * t)
+      return { value: clamped, series, metrics }
+    }
+
+    function timelineLayout(data) {
+      const totals = data.rows.map(row => row.segments.reduce((sum, segment) => sum + segment.duration, 0))
+      const maxTotal = Math.max(...totals, 1)
+      return {
+        maxTotal,
+        rows: data.rows.map((row, index) => ({
+          ...row,
+          total: totals[index],
+          widthPercent: totals[index] / maxTotal * 100,
+        })),
+      }
+    }
+
+    function plotBounds(data) {
+      let minX = Infinity
+      let maxX = -Infinity
+      let minY = Infinity
+      let maxY = -Infinity
+      for (const frame of data.frames) {
+        for (const points of frame.series) {
+          for (const point of points) {
+            if (point[0] < minX) minX = point[0]
+            if (point[0] > maxX) maxX = point[0]
+            if (point[1] < minY) minY = point[1]
+            if (point[1] > maxY) maxY = point[1]
+          }
+        }
+      }
+      if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
+        return { minX: 0, maxX: 1, minY: 0, maxY: 1 }
+      }
+      if (maxX - minX < 1e-9) {
+        minX -= 1
+        maxX += 1
+      }
+      if (maxY - minY < 1e-9) {
+        minY -= 1
+        maxY += 1
+      }
+      const padX = (maxX - minX) * 0.06
+      const padY = (maxY - minY) * 0.08
+      return { minX: minX - padX, maxX: maxX + padX, minY: minY - padY, maxY: maxY + padY }
+    }
+
+    function plotTicks(min, max, target = 4) {
+      const span = max - min
+      if (!(span > 0)) return [min]
+      const rough = span / Math.max(1, target)
+      const magnitude = 10 ** Math.floor(Math.log10(rough))
+      const residual = rough / magnitude
+      const step = residual <= 1
+        ? magnitude
+        : residual <= 2
+          ? 2 * magnitude
+          : residual <= 2.5
+            ? 2.5 * magnitude
+            : residual <= 5
+              ? 5 * magnitude
+              : 10 * magnitude
+      const start = Math.ceil((min - step * 1e-9) / step) * step
+      const ticks = []
+      for (let value = start; value <= max + step * 1e-9; value += step) {
+        ticks.push(Number(value.toFixed(10)))
+        if (ticks.length > 20) break
+      }
+      if (ticks.length === 0) ticks.push(Number(min.toFixed(10)))
+      return ticks
+    }
+
     function compareAttributeKeys(options) {
       const keys = []
       const seen = new Set()
@@ -441,6 +767,27 @@ window.__ModuleLoader__.load({
       if (unit === '%') return `${text}%`
       if (/^[$€£¥]/.test(unit)) return `${unit}${text}`
       return `${text} ${unit}`
+    }
+
+    function appendUnit(text, unit) {
+      if (!unit) return text
+      if (unit === '%' || unit === '×' || unit === '°') return `${text}${unit}`
+      return `${text} ${unit}`
+    }
+
+    function formatPlotValue(value, unit, decimals) {
+      let text
+      if (typeof decimals === 'number') {
+        const digits = Math.max(0, Math.min(4, Math.round(decimals)))
+        try {
+          text = value.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })
+        } catch {
+          text = value.toFixed(digits)
+        }
+      } else {
+        text = formatNumber(value)
+      }
+      return appendUnit(text, unit)
     }
 
     function moveItem(items, index, delta) {
@@ -521,6 +868,24 @@ window.__ModuleLoader__.load({
       }
       const [lastX, lastY] = points[points.length - 1]
       return `${path} L ${lastX} ${lastY}`
+    }
+
+    function smoothPath(points) {
+      if (!Array.isArray(points) || points.length === 0) return ''
+      if (points.length === 1) return `M ${points[0][0]} ${points[0][1]}`
+      let path = `M ${points[0][0]} ${points[0][1]}`
+      for (let index = 0; index < points.length - 1; index += 1) {
+        const previous = points[Math.max(0, index - 1)]
+        const start = points[index]
+        const end = points[index + 1]
+        const next = points[Math.min(points.length - 1, index + 2)]
+        const control1X = start[0] + (end[0] - previous[0]) / 6
+        const control1Y = start[1] + (end[1] - previous[1]) / 6
+        const control2X = end[0] - (next[0] - start[0]) / 6
+        const control2Y = end[1] - (next[1] - start[1]) / 6
+        path += ` C ${control1X} ${control1Y}, ${control2X} ${control2Y}, ${end[0]} ${end[1]}`
+      }
+      return path
     }
 
     function flowLayout(data) {
@@ -724,6 +1089,26 @@ window.__ModuleLoader__.load({
       },
     }
 
+    const TIMELINE_TONE_STYLES = {
+      neutral: { background: '#5D6773', text: '#FFFFFF' },
+      brand: { background: '#4F82D0', text: '#FFFFFF' },
+      success: { background: '#2F8F67', text: '#FFFFFF' },
+      warning: { background: '#A36B1F', text: '#FFFFFF' },
+      danger: { background: '#B15454', text: '#FFFFFF' },
+    }
+
+    const visuallyHiddenStyle = {
+      position: 'absolute',
+      width: 1,
+      height: 1,
+      padding: 0,
+      margin: -1,
+      overflow: 'hidden',
+      clip: 'rect(0, 0, 0, 0)',
+      whiteSpace: 'nowrap',
+      border: 0,
+    }
+
     const textInputStyle = {
       boxSizing: 'border-box',
       width: '100%',
@@ -806,6 +1191,20 @@ window.__ModuleLoader__.load({
           h('path', { key: 'lines', d: 'M5.2 6.3h7.6M5.2 9.2h5.4', stroke: 'currentColor', strokeWidth: 1.1, strokeLinecap: 'round' }),
         ])
       }
+      if (kind === 'plot') {
+        return h('svg', { viewBox: '0 0 18 18', width: 18, height: 18, fill: 'none', 'aria-hidden': true, style: { flex: 'none' } }, [
+          h('path', { key: 'axis', d: 'M3 3V14.5H15.5', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+          h('path', { key: 'curve', d: 'M4.3 12.2C6.2 6.2 9.2 5.4 11.2 8.1C12.4 9.7 13.4 7.8 14.4 4.2', stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round' }),
+          h('circle', { key: 'dot', cx: 14.4, cy: 4.2, r: 1.55, fill: 'currentColor' }),
+        ])
+      }
+      if (kind === 'timeline') {
+        return h('svg', { viewBox: '0 0 18 18', width: 18, height: 18, fill: 'none', 'aria-hidden': true, style: { flex: 'none' } }, [
+          h('rect', { key: 'a', x: 2, y: 4, width: 14, height: 2.8, rx: 1.2, fill: 'currentColor', opacity: 0.55 }),
+          h('rect', { key: 'b', x: 2, y: 8, width: 9, height: 2.8, rx: 1.2, fill: 'currentColor' }),
+          h('rect', { key: 'c', x: 2, y: 12, width: 12, height: 2.8, rx: 1.2, fill: 'currentColor', opacity: 0.75 }),
+        ])
+      }
       return h('svg', { viewBox: '0 0 18 18', width: 18, height: 18, fill: 'none', 'aria-hidden': true, style: { flex: 'none' } }, [
         h('path', { key: 'pin', d: 'M9 16C9 16 14 10.7 14 6.7A5 5 0 0 0 4 6.7C4 10.7 9 16 9 16Z', stroke: 'currentColor', strokeWidth: 1.3, strokeLinejoin: 'round' }),
         h('circle', { key: 'dot', cx: 9, cy: 6.7, r: 1.55, fill: 'currentColor' }),
@@ -813,7 +1212,7 @@ window.__ModuleLoader__.load({
     }
 
     function WidgetShell({ kind, title, description, t, children }) {
-      const heading = title || t(kind === 'dashboard' ? 'dashboard.defaultTitle' : kind === 'map' ? 'map.defaultTitle' : kind === 'flow' ? 'flow.defaultTitle' : kind === 'callout' ? 'callout.defaultTitle' : 'compare.defaultTitle')
+      const heading = title || t(kind === 'dashboard' ? 'dashboard.defaultTitle' : kind === 'map' ? 'map.defaultTitle' : kind === 'flow' ? 'flow.defaultTitle' : kind === 'callout' ? 'callout.defaultTitle' : kind === 'plot' ? 'plot.defaultTitle' : kind === 'timeline' ? 'timeline.defaultTitle' : 'compare.defaultTitle')
       return h('div', {
         style: {
           margin: '8px 0',
@@ -1470,6 +1869,376 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    function PlotWidget({ data, t }) {
+      const [sliderValue, setSliderValue] = React.useState(data.slider.value)
+      const [hiddenSeries, setHiddenSeries] = React.useState({})
+      const sampled = plotSample(data, sliderValue)
+      const bounds = plotBounds(data)
+      const width = 700
+      const height = 260
+      const padLeft = data.yLabel ? 54 : 40
+      const padRight = 22
+      const padTop = 16
+      const padBottom = 40
+      const plotWidth = width - padLeft - padRight
+      const plotHeight = height - padTop - padBottom
+      const xScale = x => padLeft + (x - bounds.minX) / (bounds.maxX - bounds.minX) * plotWidth
+      const yScale = y => padTop + (1 - (y - bounds.minY) / (bounds.maxY - bounds.minY)) * plotHeight
+      const xTicks = plotTicks(bounds.minX, bounds.maxX, 4)
+      const yTicks = plotTicks(bounds.minY, bounds.maxY, 4)
+      const sliderLabel = data.slider.label || t('plot.defaultSlider')
+      const sliderText = formatPlotValue(sliderValue, data.slider.unit, data.slider.decimals)
+      const metricText = data.metrics.map((metric, index) => `${metric.label}: ${formatPlotValue(sampled.metrics[index], metric.unit, metric.decimals)}`).join('; ')
+      const visibleSeriesNames = data.series.filter((series, index) => !hiddenSeries[index]).map(series => series.name)
+      const ariaLabel = [
+        data.title || t('plot.defaultTitle'),
+        data.description,
+        `${sliderLabel}: ${sliderText}`,
+        `Series: ${visibleSeriesNames.join(', ') || 'none'}`,
+        metricText ? `Metrics: ${metricText}` : '',
+      ].filter(Boolean).join('. ')
+
+      const grid = []
+      for (const tick of xTicks) {
+        const x = xScale(tick)
+        grid.push(h('line', {
+          key: `v-${tick}`,
+          x1: x,
+          y1: padTop,
+          x2: x,
+          y2: padTop + plotHeight,
+          stroke: COLORS.border,
+          strokeWidth: 1,
+          opacity: 0.55,
+        }))
+      }
+      for (const tick of yTicks) {
+        const y = yScale(tick)
+        grid.push(h('line', {
+          key: `h-${tick}`,
+          x1: padLeft,
+          y1: y,
+          x2: padLeft + plotWidth,
+          y2: y,
+          stroke: COLORS.border,
+          strokeWidth: 1,
+          opacity: 0.55,
+        }))
+      }
+
+      const seriesElements = data.series.map((series, index) => {
+        if (hiddenSeries[index]) return null
+        const points = sampled.series[index].map(point => [xScale(point[0]), yScale(point[1])])
+        const tone = TONE_STYLES[series.tone] || TONE_STYLES.neutral
+        const path = data.smooth
+          ? smoothPath(points)
+          : points.length === 0
+            ? ''
+            : `M ${points[0][0]} ${points[0][1]} ${points.slice(1).map(point => `L ${point[0]} ${point[1]}`).join(' ')}`
+        const dash = series.line === 'dashed' ? '7 5' : series.line === 'dotted' ? '2 4' : undefined
+        return h('g', { key: `series-${index}` }, [
+          path ? h('path', {
+            key: 'line',
+            d: path,
+            fill: 'none',
+            stroke: tone.edge,
+            strokeWidth: 2.2,
+            strokeLinecap: 'round',
+            strokeLinejoin: 'round',
+            strokeDasharray: dash,
+            opacity: 0.95,
+          }) : null,
+          ...(series.markers ? points.map((point, pointIndex) => h('circle', {
+            key: `dot-${pointIndex}`,
+            cx: point[0],
+            cy: point[1],
+            r: 4,
+            fill: tone.edge,
+            stroke: COLORS.layer1,
+            strokeWidth: 1.5,
+            style: { pointerEvents: 'none' },
+          })) : []),
+        ])
+      })
+
+      const axes = h('g', { key: 'axes' }, [
+        h('line', { key: 'x', x1: padLeft, y1: padTop + plotHeight, x2: padLeft + plotWidth, y2: padTop + plotHeight, stroke: COLORS.borderStrong, strokeWidth: 1.1 }),
+        h('line', { key: 'y', x1: padLeft, y1: padTop, x2: padLeft, y2: padTop + plotHeight, stroke: COLORS.borderStrong, strokeWidth: 1.1 }),
+      ])
+
+      const chart = h('svg', {
+        viewBox: `0 0 ${width} ${height}`,
+        role: 'img',
+        'aria-label': ariaLabel,
+        style: { display: 'block', width: '100%', height: 'auto' },
+      }, [
+        h('g', { key: 'grid' }, grid),
+        axes,
+        ...seriesElements,
+        ...xTicks.map(tick => h('text', {
+          key: `x-tick-${tick}`,
+          x: xScale(tick),
+          y: padTop + plotHeight + 14,
+          textAnchor: 'middle',
+          fontSize: 9.5,
+          fill: COLORS.tertiary,
+          style: { fontVariantNumeric: 'tabular-nums' },
+        }, formatNumber(tick))),
+        ...yTicks.map(tick => h('text', {
+          key: `y-tick-${tick}`,
+          x: padLeft - 6,
+          y: yScale(tick) + 3,
+          textAnchor: 'end',
+          fontSize: 9.5,
+          fill: COLORS.tertiary,
+          style: { fontVariantNumeric: 'tabular-nums' },
+        }, formatNumber(tick))),
+        data.xLabel ? h('text', {
+          key: 'x-label',
+          x: padLeft + plotWidth / 2,
+          y: height - 8,
+          textAnchor: 'middle',
+          fontSize: 11,
+          fill: COLORS.secondary,
+        }, data.xLabel) : null,
+        data.yLabel ? h('text', {
+          key: 'y-label',
+          x: 12,
+          y: padTop + plotHeight / 2,
+          textAnchor: 'middle',
+          fontSize: 11,
+          fill: COLORS.secondary,
+          transform: `rotate(-90 12 ${padTop + plotHeight / 2})`,
+        }, data.yLabel) : null,
+      ])
+
+      const legend = data.series.length > 1 ? h('div', {
+        key: 'legend',
+        style: { marginTop: 6 },
+      }, [
+        h('div', {
+          key: 'items',
+          style: { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
+        }, data.series.map((series, index) => {
+          const tone = TONE_STYLES[series.tone] || TONE_STYLES.neutral
+          const dash = series.line === 'dashed' ? '6 4' : series.line === 'dotted' ? '2 4' : undefined
+          const hidden = Boolean(hiddenSeries[index])
+          return h('button', {
+            key: index,
+            type: 'button',
+            onClick: () => setHiddenSeries(current => ({ ...current, [index]: !current[index] })),
+            'aria-pressed': !hidden,
+            'aria-label': t('plot.toggleSeries', { name: series.name }),
+            title: t('plot.toggleSeries', { name: series.name }),
+            style: {
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '2px 7px',
+              border: `1px solid ${hidden ? COLORS.border : COLORS.borderStrong}`,
+              borderRadius: 999,
+              background: hidden ? 'transparent' : COLORS.layer2,
+              color: hidden ? COLORS.tertiary : COLORS.secondary,
+              font: 'inherit',
+              fontSize: 11.5,
+              lineHeight: '16px',
+              cursor: 'pointer',
+              opacity: hidden ? 0.6 : 1,
+              textDecoration: hidden ? 'line-through' : 'none',
+            },
+          }, [
+            h('svg', {
+              key: 'sample',
+              width: 24,
+              height: 12,
+              viewBox: '0 0 24 12',
+              'aria-hidden': true,
+              style: { flex: 'none' },
+            }, [
+              h('line', { key: 'line', x1: 2, y1: 6, x2: 22, y2: 6, stroke: tone.edge, strokeWidth: 2.2, strokeLinecap: 'round', strokeDasharray: dash }),
+              series.markers ? h('circle', { key: 'dot', cx: 12, cy: 6, r: 3.2, fill: tone.edge }) : null,
+            ]),
+            series.name,
+          ])
+        })),
+        h('div', {
+          key: 'hint',
+          style: { marginTop: 3, color: COLORS.tertiary, fontSize: 10.5, lineHeight: '15px' },
+        }, t('plot.toggleHint')),
+      ]) : null
+
+      const caption = data.caption ? h('p', {
+        key: 'caption',
+        style: { margin: '6px 0 0', color: COLORS.tertiary, fontSize: 11, lineHeight: '16px' },
+      }, data.caption) : null
+
+      const slider = h('div', { key: 'slider', style: { marginTop: 12 } }, [
+        h('div', {
+          key: 'labels',
+          style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
+        }, [
+          h('span', { key: 'label', style: { fontSize: 13, lineHeight: '19px', fontWeight: 550, color: COLORS.primary } }, sliderLabel),
+          h('span', {
+            key: 'value',
+            style: { fontSize: 14, lineHeight: '20px', fontWeight: 650, color: COLORS.primary, fontVariantNumeric: 'tabular-nums' },
+          }, sliderText),
+        ]),
+        h('input', {
+          key: 'input',
+          type: 'range',
+          min: data.slider.min,
+          max: data.slider.max,
+          step: data.slider.step,
+          value: sliderValue,
+          onChange: event => setSliderValue(Number(event.target.value)),
+          'aria-label': sliderLabel,
+          style: { width: '100%', margin: '6px 0 0', accentColor: COLORS.accent, cursor: 'pointer' },
+        }),
+      ])
+
+      const metrics = data.metrics.length > 0 ? h('div', {
+        key: 'metrics',
+        style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10, marginTop: 12 },
+      }, data.metrics.map((metric, index) => h('div', { key: index }, [
+        h('div', { key: 'label', style: { color: COLORS.secondary, fontSize: 12, lineHeight: '17px' } }, metric.label),
+        h('div', {
+          key: 'value',
+          style: { color: COLORS.primary, fontSize: 21, lineHeight: '27px', fontWeight: 650, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' },
+        }, formatPlotValue(sampled.metrics[index], metric.unit, metric.decimals)),
+        metric.hint ? h('div', { key: 'hint', style: { color: COLORS.tertiary, fontSize: 11, lineHeight: '15px' } }, metric.hint) : null,
+      ]))) : null
+
+      const omittedNote = data.omittedFrames > 0 ? h('p', {
+        key: 'omitted',
+        style: { margin: '10px 0 0', color: COLORS.tertiary, fontSize: 11, lineHeight: '16px' },
+      }, t('plot.omittedFrames', { count: data.omittedFrames })) : null
+
+      return h(WidgetShell, {
+        kind: 'plot',
+        title: data.title || t('plot.defaultTitle'),
+        description: data.description,
+        t,
+      }, [
+        chart,
+        legend,
+        caption,
+        slider,
+        metrics,
+        omittedNote,
+      ])
+    }
+
+    function TimelineWidget({ data, t }) {
+      const layout = timelineLayout(data)
+      const rows = layout.rows.map((row, rowIndex) => {
+        const barWidth = `${Math.max(2, row.widthPercent)}%`
+        return h('div', {
+          key: rowIndex,
+          'aria-hidden': true,
+          style: { display: 'flex', flexDirection: 'column', gap: 5 },
+        }, [
+          h('div', { key: 'head', style: { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 6 } }, [
+            h('span', { key: 'label', style: { color: COLORS.primary, fontSize: 12.5, lineHeight: '18px', fontWeight: 600 } }, row.label),
+            row.note ? h('span', { key: 'note', style: { color: COLORS.secondary, fontSize: 11.5, lineHeight: '17px', overflowWrap: 'anywhere' } }, row.note) : null,
+          ]),
+          h('div', { key: 'track', style: { width: '100%' } }, [
+            h('div', {
+              key: 'bar',
+              style: { display: 'flex', gap: 4, width: barWidth },
+            }, row.segments.map((segment, segmentIndex) => {
+              const tone = TIMELINE_TONE_STYLES[segment.tone] || TIMELINE_TONE_STYLES.neutral
+              return h('div', {
+                key: segmentIndex,
+                title: segment.label ? `${segment.label}: ${formatNumber(segment.duration)}` : formatNumber(segment.duration),
+                style: {
+                  flexGrow: segment.duration,
+                  flexBasis: 0,
+                  minWidth: 0,
+                  height: 34,
+                  padding: '0 8px',
+                  borderRadius: 6,
+                  background: tone.background,
+                  color: tone.text,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                  whiteSpace: 'nowrap',
+                  textOverflow: 'ellipsis',
+                  fontSize: 12,
+                  lineHeight: '16px',
+                  fontWeight: 600,
+                },
+              }, segment.label)
+            })),
+            h('div', {
+              key: 'durations',
+              style: { display: 'flex', gap: 4, width: barWidth, marginTop: 2 },
+            }, row.segments.map((segment, segmentIndex) => h('div', {
+              key: segmentIndex,
+              style: {
+                flexGrow: segment.duration,
+                flexBasis: 0,
+                minWidth: 0,
+                color: COLORS.tertiary,
+                fontSize: 10.5,
+                lineHeight: '14px',
+                textAlign: 'center',
+                fontVariantNumeric: 'tabular-nums',
+                overflow: 'hidden',
+                whiteSpace: 'nowrap',
+              },
+            }, formatNumber(segment.duration)))),
+          ]),
+        ])
+      })
+
+      const metrics = data.metrics.length > 0 ? h('div', {
+        key: 'metrics',
+        style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10, marginTop: 14 },
+      }, data.metrics.map((metric, index) => h('div', { key: index }, [
+        h('div', { key: 'label', style: { color: COLORS.secondary, fontSize: 12, lineHeight: '17px' } }, metric.label),
+        h('div', {
+          key: 'value',
+          style: { color: COLORS.primary, fontSize: 21, lineHeight: '27px', fontWeight: 650, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' },
+        }, metric.value),
+        metric.hint ? h('div', { key: 'hint', style: { color: COLORS.tertiary, fontSize: 11, lineHeight: '15px' } }, metric.hint) : null,
+      ]))) : null
+
+      const accessibleTable = h('table', { key: 'accessible-table', style: visuallyHiddenStyle }, [
+        h('caption', { key: 'caption' }, data.title || t('timeline.defaultTitle')),
+        h('thead', { key: 'head' }, h('tr', null, [
+          h('th', { key: 'row', scope: 'col' }, t('timeline.rowColumn')),
+          h('th', { key: 'phase', scope: 'col' }, t('timeline.phaseColumn')),
+          h('th', { key: 'duration', scope: 'col' }, t('timeline.durationColumn')),
+        ])),
+        h('tbody', { key: 'body' }, layout.rows.flatMap((row, rowIndex) => [
+          ...row.segments.map((segment, segmentIndex) => h('tr', { key: `${rowIndex}-${segmentIndex}` }, [
+            h('th', { key: 'row', scope: 'row' }, row.label),
+            h('td', { key: 'phase' }, segment.label),
+            h('td', { key: 'duration' }, formatNumber(segment.duration)),
+          ])),
+          h('tr', { key: `${rowIndex}-total` }, [
+            h('th', { key: 'row', scope: 'row' }, row.label),
+            h('td', { key: 'phase' }, t('timeline.total')),
+            h('td', { key: 'duration' }, formatNumber(row.total)),
+          ]),
+        ])),
+      ])
+
+      return h(WidgetShell, {
+        kind: 'timeline',
+        title: data.title || t('timeline.defaultTitle'),
+        description: data.description,
+        t,
+      }, [
+        h('div', { key: 'rows', style: { display: 'flex', flexDirection: 'column', gap: 14 } }, rows),
+        accessibleTable,
+        metrics,
+        data.caption ? h('p', { key: 'caption', style: { margin: '10px 0 0', color: COLORS.tertiary, fontSize: 11, lineHeight: '16px' } }, data.caption) : null,
+      ])
+    }
+
     class WidgetErrorBoundary extends React.Component {
       constructor(props) {
         super(props)
@@ -1514,6 +2283,8 @@ window.__ModuleLoader__.load({
     const MapLayer = makeWidgetLayer(parseMap, MapItineraryWidget, 'map')
     const FlowLayer = makeWidgetLayer(parseFlow, FlowDiagramWidget, 'flow')
     const CalloutLayer = makeWidgetLayer(parseCallout, CalloutWidget, 'callout')
+    const PlotLayer = makeWidgetLayer(parsePlot, PlotWidget, 'plot')
+    const TimelineLayer = makeWidgetLayer(parseTimeline, TimelineWidget, 'timeline')
 
     return {
       inject: ['slots', 'locale'],
@@ -1554,6 +2325,20 @@ window.__ModuleLoader__.load({
           order: 100,
           locale: NS,
         }, CalloutLayer))
+        ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
+          name: 'conversation.chat.markdown.fence',
+          key: 'dsh-plot',
+          id: '@local/dsh-widgets/fence/plot',
+          order: 100,
+          locale: NS,
+        }, PlotLayer))
+        ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
+          name: 'conversation.chat.markdown.fence',
+          key: 'dsh-timeline',
+          id: '@local/dsh-widgets/fence/timeline',
+          order: 100,
+          locale: NS,
+        }, TimelineLayer))
       },
       __test: {
         normalizeCompare,
@@ -1561,11 +2346,15 @@ window.__ModuleLoader__.load({
         normalizeMap,
         normalizeFlow,
         normalizeCallout,
+        normalizePlot,
+        normalizeTimeline,
         parseCompare,
         parseDashboard,
         parseMap,
         parseFlow,
         parseCallout,
+        parsePlot,
+        parseTimeline,
         compareAttributeKeys,
         differingAttributeKeys,
         compareVisibleOptions,
@@ -1575,6 +2364,10 @@ window.__ModuleLoader__.load({
         moveItem,
         mapProjection,
         flowLayout,
+        plotSample,
+        plotBounds,
+        plotTicks,
+        timelineLayout,
       },
     }
   },

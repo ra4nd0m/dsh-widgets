@@ -187,6 +187,110 @@ assert.equal(api.normalizeCallout({ title: 'Warning', tone: 'nonsense' }).tone, 
 assert.equal(api.parseCallout('{bad json'), null)
 assert.deepEqual(api.parseCallout(JSON.stringify({ title: 'Key idea', points: ['A', 3, { text: 'B' }] })).points, ['A', 'B'])
 
+const rawPlot = {
+  title: 'Projectile demo',
+  description: 'Test plot.',
+  xLabel: 'Distance',
+  yLabel: 'Height',
+  smooth: true,
+  slider: { label: 'Launch speed', unit: '%', min: 30, max: 100, step: 1, value: 55 },
+  series: [
+    { name: 'Original', tone: 'neutral', line: 'dashed' },
+    { name: 'Assisted', tone: 'warning', line: 'solid' },
+  ],
+  metrics: [
+    { label: 'Flight time', unit: 's', decimals: 2 },
+    { label: 'Range', unit: '%', decimals: 0 },
+  ],
+  frames: [
+    { value: 35, series: [[[0, 0], [1, 1], [2, 0]], [[0, 0], [1, 0.8], [2, 0]]], metrics: [1.2, 50] },
+    { value: 100, series: [[[0, 0], [2, 2], [4, 0]], [[0, 0], [2, 1.8], [4, 0]]], metrics: [2.4, 100] },
+  ],
+}
+const plot = api.normalizePlot(rawPlot)
+assert.equal(plot.series.length, 2)
+assert.equal(plot.frames.length, 2)
+assert.equal(plot.slider.min, 35)
+assert.equal(plot.slider.max, 100)
+assert.equal(plot.smooth, true)
+assert.equal(plot.series[1].line, 'solid')
+assert.equal(plot.series[1].markers, true)
+const sampledPlot = api.plotSample(plot, 67.5)
+assert.ok(Math.abs(sampledPlot.series[0][1][0] - 1.5) < 1e-9 && Math.abs(sampledPlot.series[0][1][1] - 1.5) < 1e-9)
+assert.ok(Math.abs(sampledPlot.series[1][1][0] - 1.5) < 1e-9 && Math.abs(sampledPlot.series[1][1][1] - 1.3) < 1e-9)
+assert.ok(Math.abs(sampledPlot.metrics[0] - 1.8) < 1e-9 && Math.abs(sampledPlot.metrics[1] - 75) < 1e-9)
+assert.equal(api.plotSample(plot, 0).value, 35)
+assert.deepEqual(api.plotBounds(plot), { minX: -0.24, maxX: 4.24, minY: -0.16, maxY: 2.16 })
+assert.deepEqual(api.plotTicks(-0.24, 4.24, 4), [0, 2, 4])
+assert.deepEqual(api.plotTicks(0, 10, 4), [0, 2.5, 5, 7.5, 10])
+assert.equal(plot.omittedFrames, 0)
+assert.equal(api.parsePlot(JSON.stringify(rawPlot)).frames.length, 2)
+assert.equal(api.parsePlot('{bad json'), null)
+assert.equal(api.normalizePlot({
+  series: [{ name: 'A' }],
+  frames: [
+    { value: 0, series: [[[0, 0], [1, 1]]] },
+    { value: 1, series: [[[0, 0]]] },
+  ],
+}), null)
+assert.equal(api.normalizePlot({
+  series: [{ name: 'A' }],
+  metrics: [{ label: 'Meter' }],
+  frames: [
+    { value: 0, series: [[[0, 0], [1, 1]]] },
+    { value: 1, series: [[[0, 0], [1, 1]]] },
+  ],
+}), null)
+assert.equal(api.normalizePlot({ ...rawPlot, slider: {} }).slider.min, 35)
+const resilientPlot = api.normalizePlot({
+  series: [{ name: 'A' }],
+  frames: [
+    { value: 0, series: [[[0, 0], [1, 1]]] },
+    { value: 1, series: [[[0, 0], [1, 1], [2, 0]]] },
+    { value: 2, series: [[[0, 0], [2, 2]]] },
+  ],
+})
+assert.deepEqual(resilientPlot.frames.map(frame => frame.value), [0, 2])
+assert.equal(resilientPlot.omittedFrames, 1)
+
+const rawTimeline = {
+  title: 'Combat timeline',
+  rows: [
+    {
+      label: 'Vanilla',
+      segments: [
+        { label: 'Wind-up', duration: 0.45, tone: 'warning' },
+        { label: 'Attack', duration: 0.35, tone: 'danger' },
+        { label: 'Recovery', duration: 0.65, tone: 'brand' },
+      ],
+    },
+    {
+      label: 'Assisted',
+      segments: [
+        { label: 'Wind-up', duration: 0.6, tone: 'warning' },
+        { label: 'Attack', duration: 0.35, tone: 'danger' },
+        { label: 'Recovery', duration: 1.05, tone: 'brand' },
+      ],
+    },
+  ],
+  metrics: [
+    { label: 'Reaction window', value: '2×' },
+    { label: 'Attack speed', value: 1, unit: '×' },
+  ],
+}
+const timeline = api.normalizeTimeline(rawTimeline)
+assert.equal(timeline.rows.length, 2)
+assert.equal(timeline.rows[0].segments.length, 3)
+assert.equal(timeline.metrics[0].value, '2×')
+assert.equal(timeline.metrics[1].value, '1×')
+const timelineRows = api.timelineLayout(timeline)
+assert.ok(Math.abs(timelineRows.rows[0].total - 1.45) < 1e-9)
+assert.ok(Math.abs(timelineRows.rows[1].total - 2) < 1e-9)
+assert.ok(Math.abs(timelineRows.rows[0].widthPercent - 72.5) < 1e-6)
+assert.equal(api.parseTimeline(JSON.stringify(rawTimeline)).rows.length, 2)
+assert.equal(api.parseTimeline('{bad json'), null)
+assert.equal(api.normalizeTimeline({ rows: [{ label: 'Bad', segments: [{ label: 'x', duration: 0 }] }] }), null)
+
 const registered = []
 let dictionaryRegistered = false
 const ctx = {
@@ -215,13 +319,15 @@ const ctx = {
 }
 plugin.apply(ctx)
 assert.equal(dictionaryRegistered, true)
-assert.deepEqual(registered.map(entry => entry.options.key), ['dsh-compare', 'dsh-dashboard', 'dsh-map', 'dsh-flow', 'dsh-callout'])
+assert.deepEqual(registered.map(entry => entry.options.key), ['dsh-compare', 'dsh-dashboard', 'dsh-map', 'dsh-flow', 'dsh-callout', 'dsh-plot', 'dsh-timeline'])
 assert.deepEqual(registered.map(entry => entry.options.id), [
   '@local/dsh-widgets/fence/compare',
   '@local/dsh-widgets/fence/dashboard',
   '@local/dsh-widgets/fence/map',
   '@local/dsh-widgets/fence/flow',
   '@local/dsh-widgets/fence/callout',
+  '@local/dsh-widgets/fence/plot',
+  '@local/dsh-widgets/fence/timeline',
 ])
 assert.ok(registered.every(entry => entry.options.name === 'conversation.chat.markdown.fence'))
 assert.ok(registered.every(entry => entry.options.locale === 'widgets'))

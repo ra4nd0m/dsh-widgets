@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Answer widgets",
-    "description": "Renders fenced JSON blocks in assistant answers as cards: compare options, explore a data dashboard, arrange a map itinerary, draw a flow diagram, and highlight a key idea."
+    "description": "Renders fenced JSON blocks in assistant answers as cards: compare options, explore a dashboard, arrange a map, draw a flow diagram, highlight a key idea, run an interactive chart, and compare a timeline."
   }
 }
